@@ -175,7 +175,7 @@ $deliveryStatusBadge = [
                       <div class="d-flex flex-wrap gap-1">
                         <button class="btn btn-xs btn-outline-secondary view-delivery" data-delivery-id="<?= (int) $d['id'] ?>"><i class="fa-solid fa-eye"></i></button>
                         <?php if ($status === 'pending_dispatch') : ?>
-                        <button class="btn btn-xs btn-success assign-delivery" data-order-id="<?= (int) $d['order_id'] ?>" data-delivery-id="<?= (int) $d['id'] ?>"><i class="fa-solid fa-user-plus"></i></button>
+                        <button class="btn btn-xs btn-outline-primary assign-delivery" data-order-id="<?= (int) $d['order_id'] ?>" data-delivery-id="<?= (int) $d['id'] ?>"><i class="fa-solid fa-user-plus"></i></button>
                         <?php endif; ?>
                       </div>
                     </td>
@@ -190,8 +190,8 @@ $deliveryStatusBadge = [
 
     <div class="tab-pane fade" id="ridersTab">
       <div class="d-flex justify-content-end mb-3">
-        <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addRiderModal">
-          <i class="fa-solid fa-plus me-1"></i>Add Rider
+        <button class="btn btn-xs btn-outline-success" data-bs-toggle="modal" data-bs-target="#addRiderModal" title="Add Rider">
+          <i class="fa-solid fa-plus"></i>
         </button>
       </div>
       <div class="table-card p-3">
@@ -220,8 +220,10 @@ $deliveryStatusBadge = [
                     <td><?= htmlspecialchars($r['phone'] ?? '') ?></td>
                     <td><span class="badge <?= $badge ?>"><?= $status ?></span></td>
                     <td>
-                      <button class="btn btn-xs btn-outline-primary edit-rider" data-rider-id="<?= (int) $r['id'] ?>"><i class="fa-solid fa-pen"></i></button>
-                      <button class="btn btn-xs <?= $isActive ? 'btn-outline-danger' : 'btn-outline-success' ?> toggle-rider" data-rider-id="<?= (int) $r['id'] ?>" data-active="<?= $isActive ? 1 : 0 ?>"><?= $isActive ? 'Deactivate' : 'Activate' ?></button>
+<button class="btn btn-xs btn-outline-primary edit-rider" data-rider-id="<?= (int) $r['id'] ?>"><i class="fa-solid fa-pen"></i></button>
+<button class="btn btn-xs btn-outline-<?= $isActive ? 'danger' : 'success' ?> toggle-rider" data-rider-id="<?= (int) $r['id'] ?>" data-active="<?= $isActive ? 1 : 0 ?>" title="<?= $isActive ? 'Deactivate' : 'Activate' ?>">
+  <i class="fa-solid <?= $isActive ? 'fa-user-slash' : 'fa-user-check' ?>"></i>
+</button>
                     </td>
                   </tr>
                 <?php endforeach; ?>
@@ -321,28 +323,30 @@ $deliveryStatusBadge = [
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body p-3">
-        <div class="row g-2">
-          <div class="col-md-6">
-            <label class="form-label small text-muted">First Name</label>
-            <input type="text" class="form-control form-control-sm" id="addRiderFirstName">
+        <form id="addRiderForm">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label small text-muted">First Name</label>
+              <input type="text" class="form-control form-control-sm" id="addRiderFirstName">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Last Name</label>
+              <input type="text" class="form-control form-control-sm" id="addRiderLastName">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Email</label>
+              <input type="email" class="form-control form-control-sm" id="addRiderEmail">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Phone</label>
+              <input type="text" class="form-control form-control-sm" id="addRiderPhone">
+            </div>
+            <div class="col-12">
+              <label class="form-label small text-muted">Password</label>
+              <input type="password" class="form-control form-control-sm" id="addRiderPassword">
+            </div>
           </div>
-          <div class="col-md-6">
-            <label class="form-label small text-muted">Last Name</label>
-            <input type="text" class="form-control form-control-sm" id="addRiderLastName">
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small text-muted">Email</label>
-            <input type="email" class="form-control form-control-sm" id="addRiderEmail">
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small text-muted">Phone</label>
-            <input type="text" class="form-control form-control-sm" id="addRiderPhone">
-          </div>
-          <div class="col-12">
-            <label class="form-label small text-muted">Password</label>
-            <input type="password" class="form-control form-control-sm" id="addRiderPassword">
-          </div>
-        </div>
+        </form>
       </div>
       <div class="modal-footer border-0 pt-0">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
@@ -361,25 +365,27 @@ $deliveryStatusBadge = [
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body p-3">
-        <input type="hidden" id="editRiderId">
-        <div class="row g-2">
-          <div class="col-md-6">
-            <label class="form-label small text-muted">First Name</label>
-            <input type="text" class="form-control form-control-sm" id="editRiderFirstName">
+        <form id="editRiderForm">
+          <input type="hidden" id="editRiderId">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label small text-muted">First Name</label>
+              <input type="text" class="form-control form-control-sm" id="editRiderFirstName">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Last Name</label>
+              <input type="text" class="form-control form-control-sm" id="editRiderLastName">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Email</label>
+              <input type="email" class="form-control form-control-sm" id="editRiderEmail">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small text-muted">Phone</label>
+              <input type="text" class="form-control form-control-sm" id="editRiderPhone">
+            </div>
           </div>
-          <div class="col-md-6">
-            <label class="form-label small text-muted">Last Name</label>
-            <input type="text" class="form-control form-control-sm" id="editRiderLastName">
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small text-muted">Email</label>
-            <input type="email" class="form-control form-control-sm" id="editRiderEmail">
-          </div>
-          <div class="col-md-6">
-            <label class="form-label small text-muted">Phone</label>
-            <input type="text" class="form-control form-control-sm" id="editRiderPhone">
-          </div>
-        </div>
+        </form>
       </div>
       <div class="modal-footer border-0 pt-0">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
@@ -485,9 +491,9 @@ $deliveryStatusBadge = [
         eta: $('#assignEta').val(),
         notes: $('#assignNotes').val()
       }, function (response) {
-        if (response.success) {
-          bootstrap.Modal.getInstance(document.getElementById('assignRiderModal')).hide();
-          window.location.reload();
+              if (response.success) {
+                bootstrap.Modal.getInstance(document.getElementById('assignRiderModal')).hide();
+                window.location.reload();
         } else {
           alert(response.message || 'Failed to assign rider.');
         }
@@ -503,12 +509,43 @@ $deliveryStatusBadge = [
         phone: $('#addRiderPhone').val(),
         password: $('#addRiderPassword').val()
       }, function (response) {
-        if (response.success) {
-          bootstrap.Modal.getInstance(document.getElementById('addRiderModal')).hide();
-          window.location.reload();
-        } else {
-          alert(response.message || 'Failed to create rider.');
-        }
+              if (response.success) {
+                bootstrap.Modal.getInstance(document.getElementById('addRiderModal')).hide();
+                $('#addRiderForm')[0].reset();
+                const newId = response.rider_id;
+                const fname = $('#addRiderFirstName').val().trim();
+                const lname = $('#addRiderLastName').val().trim();
+                const email = $('#addRiderEmail').val().trim();
+                const phone = $('#addRiderPhone').val().trim();
+                const $tbody = $('#ridersTab tbody');
+                if ($tbody.find('tr td[colspan]').length) {
+                  $tbody.empty();
+                }
+                $tbody.prepend(`
+                  <tr>
+                    <td>${escapeHtml(fname)} ${escapeHtml(lname)}</td>
+                    <td>${escapeHtml(email)}</td>
+                    <td>${escapeHtml(phone)}</td>
+                    <td><span class="badge bg-success">Active</span></td>
+                    <td>
+                      <button class="btn btn-xs btn-outline-primary edit-rider" data-rider-id="${newId}" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                      <button class="btn btn-xs btn-outline-success toggle-rider" data-rider-id="${newId}" data-active="1" title="Deactivate"><i class="fa-solid fa-user-slash"></i></button>
+                    </td>
+                  </tr>
+                `);
+                $('[data-bs-target="#ridersTab"]').tab('show');
+                ridersCache.push({
+                  id: newId,
+                  first_name: fname,
+                  last_name: lname,
+                  email: email,
+                  phone: phone,
+                  is_active: 1
+                });
+                showToast(response.message || 'Rider added successfully!', 'success');
+                return;
+              }
+              showToast(response.message || 'Failed to add rider.', 'danger');
       });
     });
 
@@ -516,6 +553,8 @@ $deliveryStatusBadge = [
       const riderId = $(this).data('rider-id');
       const rider = ridersCache.find(function (r) { return String(r.id) === String(riderId); });
       if (!rider) return;
+      const $editForm = $('#editRiderForm');
+      $editForm.data('target-row', $(this).closest('tr'));
       $('#editRiderId').val(rider.id);
       $('#editRiderFirstName').val(rider.first_name || '');
       $('#editRiderLastName').val(rider.last_name || '');
@@ -533,12 +572,32 @@ $deliveryStatusBadge = [
         email: $('#editRiderEmail').val(),
         phone: $('#editRiderPhone').val()
       }, function (response) {
-        if (response.success) {
-          bootstrap.Modal.getInstance(document.getElementById('editRiderModal')).hide();
-          window.location.reload();
-        } else {
-          alert(response.message || 'Failed to update rider.');
-        }
+              if (response.success) {
+                bootstrap.Modal.getInstance(document.getElementById('editRiderModal')).hide();
+                const $row = $('#editRiderForm').data('target-row');
+                const fname = $('#editRiderFirstName').val().trim();
+                const lname = $('#editRiderLastName').val().trim();
+                const email = $('#editRiderEmail').val().trim();
+                const phone = $('#editRiderPhone').val().trim();
+                if ($row && $row.length) {
+                  $row.find('td:eq(0)').text(`${escapeHtml(fname)} ${escapeHtml(lname)}`);
+                  $row.find('td:eq(1)').text(escapeHtml(email));
+                  $row.find('td:eq(2)').text(escapeHtml(phone));
+                }
+                const updated = ridersCache.find(function (r) { return String(r.id) === String($('#editRiderId').val()); });
+                if (updated) {
+                  updated.first_name = fname;
+                  updated.last_name = lname;
+                  updated.email = email;
+                  updated.phone = phone;
+                }
+                $('#editRiderForm')[0].reset();
+                $('#editRiderForm').removeData('target-row');
+                $('[data-bs-target="#ridersTab"]').tab('show');
+                showToast(response.message || 'Rider updated successfully!', 'success');
+                return;
+              }
+              showToast(response.message || 'Failed to update rider.', 'danger');
       });
     });
 
@@ -550,11 +609,25 @@ $deliveryStatusBadge = [
         rider_id: riderId,
         is_active: current === 1 ? 0 : 1
       }, function (response) {
-        if (response.success) {
-          window.location.reload();
-        } else {
-          alert(response.message || 'Failed to update rider status.');
-        }
+              if (response.success) {
+                const newIsActive = current === 1 ? 0 : 1;
+                const $btn = $(`button.toggle-rider[data-rider-id="${riderId}"]`);
+                const $row = $btn.closest('tr');
+                const badge = newIsActive ? 'bg-success' : 'bg-secondary';
+                const status = newIsActive ? 'Active' : 'Inactive';
+                const icon = newIsActive ? 'fa-user-slash' : 'fa-user-check';
+                const title = newIsActive ? 'Deactivate' : 'Activate';
+                if ($row.length) {
+                  $row.find('td:eq(3)').html(`<span class="badge ${badge}">${escapeHtml(status)}</span>`);
+                  $btn.attr('data-active', newIsActive).attr('title', title).find('i').attr('class', `fa-solid ${icon}`);
+                }
+                $('[data-bs-target="#ridersTab"]').tab('show');
+                const updated = ridersCache.find(function (r) { return String(r.id) === String(riderId); });
+                if (updated) updated.is_active = newIsActive;
+                showToast(response.message || 'Rider status updated.', 'success');
+                return;
+              }
+              showToast(response.message || 'Failed to update rider status.', 'danger');
       });
     });
   });

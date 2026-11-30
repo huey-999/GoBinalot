@@ -83,6 +83,20 @@
       box-shadow: 0 6px 20px rgba(46, 111, 64, 0.4);
     }
 
+    .btn-xs {
+      padding: 0.25rem 0.5rem;
+      font-size: 0.75rem;
+      line-height: 1.2;
+      border-radius: 4px;
+    }
+
+    .btn-sm {
+      padding: 0.375rem 0.75rem;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      border-radius: 6px;
+    }
+
     .modal-action-btn {
       min-height: 52px;
       padding: 0.72rem 1.35rem;
@@ -925,6 +939,13 @@
     .topbar .dropdown-menu {
       border: 1px solid rgba(0, 0, 0, 0.08);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+      max-width: calc(100vw - 1rem);
+    }
+
+    .topbar #notifList {
+      max-height: 60vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
 
     .topbar .dropdown-item {
@@ -1489,28 +1510,28 @@
       box-shadow: none;
     }
 
-    .address-buttons .btn.btn-edit-address {
+    .address-buttons .btn.btn-xs.btn-outline-secondary {
       color: #5f6368;
       border-color: rgba(95, 99, 104, 0.55);
     }
 
-    .address-buttons .btn.btn-edit-address:hover,
-    .address-buttons .btn.btn-edit-address:focus,
-    .address-buttons .btn.btn-edit-address:active {
+    .address-buttons .btn.btn-xs.btn-outline-secondary:hover,
+    .address-buttons .btn.btn-xs.btn-outline-secondary:focus,
+    .address-buttons .btn.btn-xs.btn-outline-secondary:active {
       background: rgba(95, 99, 104, 0.07);
       border-color: rgba(95, 99, 104, 0.9);
       color: #3d4043;
       box-shadow: none;
     }
 
-    .address-buttons .btn.btn-delete-address {
+    .address-buttons .btn.btn-xs.btn-outline-danger {
       color: #d93b4f;
       border-color: rgba(217, 59, 79, 0.6);
     }
 
-    .address-buttons .btn.btn-delete-address:hover,
-    .address-buttons .btn.btn-delete-address:focus,
-    .address-buttons .btn.btn-delete-address:active {
+    .address-buttons .btn.btn-xs.btn-outline-danger:hover,
+    .address-buttons .btn.btn-xs.btn-outline-danger:focus,
+    .address-buttons .btn.btn-xs.btn-outline-danger:active {
       background: rgba(217, 59, 79, 0.08);
       border-color: rgba(217, 59, 79, 0.9);
       color: #b42637;
@@ -1820,6 +1841,55 @@
 
     .datatable-table .sorting_desc:after {
       content: "↓";
+    }
+
+    /* Report tables: plain styled tables used in gb/reports.php (screen + print) */
+    .report-table {
+      border-collapse: collapse;
+      border-spacing: 0;
+      width: 100% !important;
+      background: transparent;
+    }
+
+    .report-table thead th {
+      background: #f3f6f4;
+      color: var(--text-main);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      padding-top: 0.8rem;
+      padding-bottom: 0.8rem;
+      border-bottom: 1px solid rgba(46, 111, 64, 0.08);
+    }
+
+    .report-table tbody td {
+      font-size: 0.87rem;
+      padding-top: 0.8rem;
+      padding-bottom: 0.8rem;
+      vertical-align: middle;
+      border-color: rgba(46, 111, 64, 0.06);
+      border: 1px solid rgba(46, 111, 64, 0.06);
+    }
+
+    .report-table tbody tr {
+      transition: background-color 0.18s ease;
+    }
+
+    .report-table tbody tr:hover {
+      background-color: rgba(46, 111, 64, 0.02);
+    }
+
+    .report-table tbody tr:nth-child(odd) {
+      background-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .report-table tbody tr:nth-child(even) {
+      background-color: rgba(244, 248, 245, 0.4);
+    }
+
+    .report-table .badge {
+      font-size: 0.75rem;
+      padding: 0.35rem 0.6rem;
     }
 
     @media (max-width: 767.98px) {
@@ -3323,6 +3393,24 @@
     .checkout-modal .checkout-item-row strong {
       font-weight: 800;
       color: var(--primary-color);
+    }
+
+    /* Feedback star rating */
+    .star-rating {
+      display: inline-flex;
+      gap: 0.2rem;
+    }
+    .star-rating i {
+      cursor: pointer;
+      font-size: 1.4rem;
+      color: #d3d3d3;
+    }
+    .star-rating i:hover,
+    .star-rating i.fa-solid {
+      color: #f5b301;
+    }
+    .star-rating i[data-value="0"].fa-regular {
+      color: #adb5bd;
     }
 
     /* Checkout modal sectioning */

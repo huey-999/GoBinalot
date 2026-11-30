@@ -65,8 +65,8 @@ $categoryOptions = $conn->query("SELECT id, name, status FROM categories ORDER B
       <div class="table-card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <h4 class="fw-bold text-success mb-0">Menu Items</h4>
-          <button type="button" id="addMenuItemBtn" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addMenuItemModal">
-            <i class="fa-solid fa-plus me-1"></i> Add Item
+          <button type="button" id="addMenuItemBtn" class="btn btn-xs btn-outline-success" data-bs-toggle="modal" data-bs-target="#addMenuItemModal" title="Add Item">
+            <i class="fa-solid fa-plus"></i>
           </button>
         </div>
 
@@ -86,7 +86,8 @@ $categoryOptions = $conn->query("SELECT id, name, status FROM categories ORDER B
               <?php
                 $query = "SELECT m.*, c.name AS category_name
                               FROM menu_items m
-                              LEFT JOIN categories c ON c.id = m.category_id";
+                              LEFT JOIN categories c ON c.id = m.category_id
+                              ORDER BY m.id DESC";
                 $statement = $conn->prepare($query);
                 $statement->execute();
                 $result = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -165,8 +166,8 @@ $categoryOptions = $conn->query("SELECT id, name, status FROM categories ORDER B
       <div class="table-card p-3 mb-3">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <h4 class="fw-bold text-success mb-0">Categories</h4>
-          <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addCategoryModal">
-            <i class="fa-solid fa-plus me-1"></i> Add Category
+          <button type="button" class="btn btn-xs btn-outline-success" data-bs-toggle="modal" data-bs-target="#addCategoryModal" title="Add Category">
+            <i class="fa-solid fa-plus"></i>
           </button>
         </div>
 
@@ -181,7 +182,7 @@ $categoryOptions = $conn->query("SELECT id, name, status FROM categories ORDER B
             </thead>
             <tbody>
               <?php
-                $query = "SELECT * FROM categories";
+                $query = "SELECT * FROM categories ORDER BY id DESC";
                 $statement = $conn->prepare($query);
                 $statement->execute();
                 

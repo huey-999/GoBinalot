@@ -45,7 +45,7 @@ $deliveryStatusLabels = [
 ];
 $deliveryStatusBadge = [
     'pending_dispatch' => 'bg-secondary',
-    'assigned' => 'bg-success',
+    'assigned' => 'bg-primary',
     'picked_up' => 'bg-info text-dark',
     'out_for_delivery' => 'bg-warning text-dark',
     'delivered' => 'bg-success',
@@ -166,7 +166,7 @@ include '../includes/admin_header.php';
         <div class="row g-3">
           <div class="col-md-5">
             <div class="border rounded p-3 h-100">
-              <div class="small text-muted mb-2">Customer</div>
+              <div class="small text-muted mb-2">Customer Details</div>
               <div class="fw-bold" id="ddCustomerName"></div>
               <div class="small text-muted mt-2" id="ddCustomerPhone"></div>
               <div class="small text-muted mt-2" id="ddCustomerAddress"></div>
@@ -185,9 +185,21 @@ include '../includes/admin_header.php';
                <div class="d-flex justify-content-between small mb-1"><span>Total</span><span class="fw-bold" id="ddTotal"></span></div>
              </div>
            </div>
-         </div>
-         <div class="mt-3 border rounded p-3">
-           <div class="small text-muted mb-2">Ordered Items</div>
+          </div>
+
+<div class="border rounded p-3 mt-3" id="ddStatusSection" style="display:none">
+                 <div class="small text-muted mb-2">Delivery Actions</div>
+                 <div class="d-flex gap-2 flex-wrap mb-2" id="riderActionButtons">
+                   <button type="button" class="btn btn-success btn-sm" id="btnMarkPickedUp" style="display:none;">Mark Picked Up</button>
+                   <button type="button" class="btn btn-primary btn-sm" id="btnStartDelivery" style="display:none;">Start Delivery</button>
+                   <button type="button" class="btn btn-success btn-sm" id="btnMarkDelivered" style="display:none;">Mark Delivered</button>
+                   <button type="button" class="btn btn-outline-danger btn-sm" id="btnCancelDelivery" style="display:none;">Cancel Delivery</button>
+                 </div>
+                 <div class="small text-muted mb-2" id="ddStatusLockMessage"></div>
+               </div>
+
+          <div class="mt-3 border rounded p-3">
+            <div class="small text-muted mb-2">Ordered Items</div>
            <div class="table-responsive">
              <table class="table table-sm mb-0">
                <thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead>
@@ -195,21 +207,7 @@ include '../includes/admin_header.php';
              </table>
            </div>
          </div>
-         <div class="row g-3 mt-2">
-           <div class="col-12">
-<div class="border rounded p-3" id="ddStatusSection" style="display:none">
-                <div class="small text-muted mb-2">Update Status</div>
-                <div class="d-flex gap-2 flex-wrap mb-2" id="riderActionButtons">
-                  <button type="button" class="btn btn-success btn-sm" id="btnMarkPickedUp" style="display:none;">Mark Picked Up</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="btnStartDelivery" style="display:none;">Start Delivery</button>
-                  <button type="button" class="btn btn-success btn-sm" id="btnMarkDelivered" style="display:none;">Mark Delivered</button>
-                  <button type="button" class="btn btn-outline-danger btn-sm" id="btnCancelDelivery" style="display:none;">Cancel Delivery</button>
-                </div>
-                <div class="small text-muted mb-2" id="ddStatusLockMessage"></div>
-              </div>
-           </div>
-         </div>
-      </div>
+       </div>
     </div>
   </div>
 </div>
@@ -260,7 +258,7 @@ include '../includes/admin_header.php';
   };
   const deliveryStatusBadge = {
     pending_dispatch: 'bg-secondary',
-    assigned: 'bg-success',
+    assigned: 'bg-primary',
     picked_up: 'bg-info text-dark',
     out_for_delivery: 'bg-info text-dark',
     delivered: 'bg-success',
@@ -333,7 +331,8 @@ include '../includes/admin_header.php';
           }
         }
 
-        const hasAnyRiderAction = $('#riderActionButtons .btn:visible').length > 0;
+        const hasAnyRiderAction = !locked &&
+          (currentStatus === 'assigned' || currentStatus === 'picked_up' || currentStatus === 'out_for_delivery');
         $('#ddStatusSection').toggle(hasAnyRiderAction);
 
         // Display notes as read-only text; store original for reference

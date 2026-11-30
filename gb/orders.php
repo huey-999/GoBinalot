@@ -143,7 +143,7 @@ try {
                     <td><span class="badge <?= $orderBadge ?>"><?= htmlspecialchars($orderStatus) ?></span></td>
                     <td>₱<?= $total ?></td>
                     <td>
-                      <button class="btn btn-xs btn-outline-secondary btn-view-order" data-bs-toggle="modal" data-bs-target="#viewOrderModal" data-order='<?= $orderJson ?>'>
+                      <button class="btn btn-xs btn-outline-secondary btn-view-order" data-bs-toggle="modal" data-bs-target="#viewOrderModal" data-order='<?= $orderJson ?>' data-order-status="<?= htmlspecialchars($orderStatus) ?>">
                         <i class="fa-solid fa-eye"></i>
                       </button>
                     </td>
@@ -190,6 +190,17 @@ try {
           </div>
         </div>
 
+<div class="mt-3 border rounded p-3" id="orderActionsSection" style="display:none">
+          <div class="small text-muted mb-2">Order Actions</div>
+          <div class="d-flex gap-2 flex-wrap" id="orderActionsGroup">
+            <button type="button" class="btn btn-sm btn-primary" id="btnStartPreparing" style="display:none;">Start Preparing</button>
+            <button type="button" class="btn btn-sm btn-success" id="btnMarkCompleted" style="display:none;">Mark Completed</button>
+            <a class="btn btn-sm btn-primary" id="linkAssignRider" href="deliveries.php" style="display:none;">Assign Rider</a>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="btnCancelOrder" style="display:none;">Cancel Order</button>
+          </div>
+          <div class="small text-muted mt-2" id="orderActionHelp"></div>
+        </div>
+
         <div class="mt-3 border rounded p-3">
           <div class="small text-muted mb-2">Delivery</div>
           <div class="d-flex justify-content-between small mb-1"><span>Rider</span><span id="orderRider">—</span></div>
@@ -232,25 +243,14 @@ try {
             </div>
             <div class="d-flex gap-1 flex-wrap">
               <button type="button" class="btn btn-sm btn-outline-primary btn-view-receipt" style="display:none;">
-                <i class="fa-solid fa-receipt me-1"></i> View Receipt
+                View Receipt
               </button>
-              <a class="btn btn-sm btn-outline-success" href="payments.php?order=<?= urlencode($orderNumber) ?>">
-                <i class="fa-solid fa-credit-card me-1"></i> Verify in Payments
+              <a class="btn btn-sm btn-outline-success btn-verify-in-payments" data-order-number="<?= htmlspecialchars($orderNumber) ?>" href="#">
+                Verify in Payments
               </a>
             </div>
           </div>
           <div class="small text-muted mt-2 payment-submitted-line"></div>
-        </div>
-
-<div class="mt-3 border rounded p-3" id="orderActionsSection" style="display:none">
-          <div class="small text-muted mb-2">Order Actions</div>
-          <div class="d-flex gap-2 flex-wrap" id="orderActionsGroup">
-            <button type="button" class="btn btn-sm btn-primary" id="btnStartPreparing" style="display:none;">Start Preparing</button>
-            <button type="button" class="btn btn-sm btn-success" id="btnMarkCompleted" style="display:none;">Mark Completed</button>
-            <a class="btn btn-sm btn-outline-primary" id="linkAssignRider" href="deliveries.php" style="display:none;">Assign Rider</a>
-            <button type="button" class="btn btn-sm btn-outline-danger" id="btnCancelOrder" style="display:none;">Cancel Order</button>
-          </div>
-          <div class="small text-muted mt-2" id="orderActionHelp"></div>
         </div>
 
         <div class="d-flex justify-content-between fw-bold fs-6 mt-3 pt-2 border-top">
@@ -267,7 +267,8 @@ try {
 <?php include '../includes/admin_footer.php'; ?>
 
 <script>
-  function escapeHtml(text) {
+  $(document).ready(function () {
+    function escapeHtml(text) {
     return String(text)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -319,6 +320,7 @@ try {
     const customerName = ((order.first_name || '') + ' ' + (order.last_name || '')).trim() || 'Customer';
 
     $modal.find('.modal-title').text('Order #' + escapeHtml(orderNumber));
+    $modal.find('.btn-verify-in-payments').attr('href', 'payments.php?order=' + encodeURIComponent(orderNumber));
 
     // Customer Details
     $modal.find('.cust-name').text(escapeHtml(customerName));
@@ -328,7 +330,7 @@ try {
     $modal.find('.order-type-line').text('Order Type: ' + (order.order_type === 0 ? 'Pickup' : 'Delivery'));
 
     // Order Summary
-    const orderStatus = order.order_status || '—';
+    const orderStatus = $trigger.attr('data-order-status') || order.order_status || '—';
     const orderBadge = orderStatusBadgeClass[orderStatus] || 'bg-secondary';
     const subtotal = parseFloat(order.subtotal || 0);
     const deliveryFee = parseFloat(order.delivery_fee || 0);
@@ -359,32 +361,42 @@ try {
 
     // Order action buttons — driven by status, no free-form dropdown
     const isDeliveryOrder = String(order.order_type) !== '0';
+    const orderStatusNorm = String(orderStatus || '').trim();
+    let showStartPreparing = false;
+    let showMarkCompleted = false;
+    let showAssignRider = false;
+    let showCancelOrder = false;
+
     $('#btnStartPreparing').hide();
     $('#btnMarkCompleted').hide();
     $('#linkAssignRider').hide();
     $('#btnCancelOrder').hide();
     $('#orderActionHelp').text('');
 
-    if (orderStatus === 'Paid') {
+    if (orderStatusNorm.toLowerCase() === 'paid') {
       $('#btnStartPreparing').show();
+      showStartPreparing = true;
     }
-    if (orderStatus === 'Preparing') {
+    if (orderStatusNorm.toLowerCase() === 'preparing') {
       if (isDeliveryOrder) {
         $('#linkAssignRider').show();
+        showAssignRider = true;
         $('#orderActionHelp').text('Assign a rider on the Delivery page to continue.');
       } else {
         $('#btnMarkCompleted').show();
+        showMarkCompleted = true;
       }
     }
-    if (orderStatus === 'Pending' || orderStatus === 'Paid' || orderStatus === 'Preparing') {
+    if (orderStatusNorm.toLowerCase() === 'pending' || orderStatusNorm.toLowerCase() === 'paid' || orderStatusNorm.toLowerCase() === 'preparing') {
       $('#btnCancelOrder').show();
+      showCancelOrder = true;
     }
-if (isDeliveryOrder && (orderStatus === 'Assigned' || orderStatus === 'Picked Up' || orderStatus === 'Out for Delivery' || orderStatus === 'Delivered')) {
-  $('#orderActionHelp').text('Delivery progress is managed by the assigned rider.');
-}
+    if (isDeliveryOrder && (orderStatusNorm.toLowerCase() === 'assigned' || orderStatusNorm.toLowerCase() === 'picked up' || orderStatusNorm.toLowerCase() === 'out for delivery' || orderStatusNorm.toLowerCase() === 'delivered')) {
+      $('#orderActionHelp').text('Delivery progress is managed by the assigned rider.');
+    }
 
-const hasAnyOrderAction = $('#orderActionsGroup .btn:visible, #orderActionsGroup a:visible').length > 0;
-$('#orderActionsSection').toggle(hasAnyOrderAction);
+    const hasAnyOrderAction = showStartPreparing || showMarkCompleted || showAssignRider || showCancelOrder;
+    $('#orderActionsSection').toggle(hasAnyOrderAction);
 
 $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(order.delivery_dispatched_at).slice(0, 16).replace('T', ' ') : '—');
     $modal.find('#orderEta').text(order.delivery_eta ? String(order.delivery_eta).slice(0, 16).replace('T', ' ') : '—');
@@ -802,4 +814,5 @@ $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(ord
       new bootstrap.Modal(viewOrderModalEl).show();
     }
   });
+});
 </script>

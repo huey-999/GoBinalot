@@ -118,6 +118,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'register') {
                 'type' => 'success',
                 'message' => 'Registration successful! Please log in.'
             ];
+            logActivity($conn, $conn->lastInsertId(), 'user_registered', 'user', $conn->lastInsertId());
             header("Location: ../login.php");
             exit;
         } else {
@@ -233,6 +234,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_category') {
                 'type' => 'success',
                 'message' => 'Category added successfully!'
             ];
+            logActivity($conn, getCurrentUserId(), 'category_added', 'category', $conn->lastInsertId());
             header("Location: ../gb/menus.php#categories");
             exit;
         }
@@ -314,6 +316,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_category') {
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Category updated successfully!'];
+            logActivity($conn, getCurrentUserId(), 'category_updated', 'category', $categoryId);
             header("Location: ../gb/menus.php#categories");
             exit;
         }
@@ -371,6 +374,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'delete_category') {
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Category deleted successfully!'];
+            logActivity($conn, getCurrentUserId(), 'category_deleted', 'category', $categoryId);
             header("Location: ../gb/menus.php#categories");
             exit;
         }
@@ -424,6 +428,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_profile') {
             ];
             $_SESSION['user_data']['first_name'] = $firstName;
             $_SESSION['user_data']['last_name'] = $lastName;
+            logActivity($conn, $id, 'profile_updated', 'user', $id);
             header("Location: ../gb/profile.php");
             exit;
         } else {
@@ -508,6 +513,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_menu_item') {
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Menu item added successfully!'];
+            logActivity($conn, getCurrentUserId(), 'menu_item_added', 'menu_item', $conn->lastInsertId());
             header("Location: ../gb/menus.php#menu-items-tab-pane");
             exit;
         }
@@ -641,6 +647,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_menu_item') {
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Menu item updated successfully!'];
+            logActivity($conn, getCurrentUserId(), 'menu_item_updated', 'menu_item', $menuId);
             header("Location: ../gb/menus.php#menu-items-tab-pane");
             exit;
         }
@@ -663,6 +670,65 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_menu_item') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while updating the menu item.'];
+        header("Location: ../gb/menus.php#menu-items-tab-pane");
+        exit;
+    }
+}
+
+// Delete Menu Item
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'delete_menu_item') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    $userId = getCurrentUserId();
+    $menuId = isset($_POST['menu_id']) ? (int) $_POST['menu_id'] : 0;
+
+    if (!$userId || !$menuId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Invalid menu item data.']);
+            exit;
+        }
+
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid menu item data.'];
+        header("Location: ../gb/menus.php#menu-items-tab-pane");
+        exit;
+    }
+
+    try {
+
+        $result = $conn->prepare("DELETE FROM menu_items WHERE id = :id")
+            ->execute([':id' => $menuId]);
+
+        if ($result) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'message' => 'Menu item deleted successfully!']);
+                exit;
+            }
+
+            $_SESSION['toast'] = ['type' => 'success', 'message' => 'Menu item deleted successfully!'];
+            logActivity($conn, $userId, 'menu_item_deleted', 'menu_item', $menuId);
+            header("Location: ../gb/menus.php#menu-items-tab-pane");
+            exit;
+        }
+
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Failed to delete menu item.']);
+            exit;
+        }
+
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Failed to delete menu item.'];
+        header("Location: ../gb/menus.php#menu-items-tab-pane");
+        exit;
+
+    } catch (\PDOException $e) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Something went wrong while deleting the menu item.']);
+            exit;
+        }
+
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while deleting the menu item.'];
         header("Location: ../gb/menus.php#menu-items-tab-pane");
         exit;
     }
@@ -739,6 +805,42 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_categories') {
 function getCurrentUserId()
 {
     return isset($_SESSION['user_data']['id']) ? (int) $_SESSION['user_data']['id'] : 0;
+}
+
+function createNotification($conn, $userId, $orderId, $title, $message)
+{
+    if (!$conn instanceof PDO || !$userId) {
+        return false;
+    }
+    try {
+        $stmt = $conn->prepare("INSERT INTO notifications (user_id, order_id, title, message, is_read, created_at) VALUES (:user_id, :order_id, :title, :message, '0', NOW())");
+        return (bool) $stmt->execute([
+            ':user_id' => (int) $userId,
+            ':order_id' => (int) $orderId,
+            ':title' => $title,
+            ':message' => $message,
+        ]);
+    } catch (\PDOException $e) {
+        return false;
+    }
+}
+
+function logActivity($conn, $userId, $action, $entityType, $entityId)
+{
+    if (!$conn instanceof PDO || !$userId) {
+        return false;
+    }
+    try {
+        $stmt = $conn->prepare("INSERT INTO activity_logs (user_id, action, entity_type, entity_id, created_at) VALUES (:user_id, :action, :entity_type, :entity_id, NOW())");
+        return (bool) $stmt->execute([
+            ':user_id' => (int) $userId,
+            ':action' => $action,
+            ':entity_type' => $entityType,
+            ':entity_id' => (int) $entityId,
+        ]);
+    } catch (\PDOException $e) {
+        return false;
+    }
 }
 
 if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_addresses') {
@@ -860,6 +962,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_address') {
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Address added successfully!'];
+            logActivity($conn, $userId, 'address_added', 'address', $conn->lastInsertId());
             header("Location: ../gb/settings.php");
             exit;
         }
@@ -962,6 +1065,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_address') {
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Address updated successfully!'];
+            logActivity($conn, $userId, 'address_updated', 'address', $addressId);
             header("Location: ../gb/settings.php");
             exit;
         }
@@ -1017,7 +1121,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'delete_address') {
             ':user_id' => $userId,
         ]);
 
-        if ($result) {
+if ($result) {
             if (!empty($row['is_default'])) {
                 $fallbackStmt = $conn->prepare("SELECT id FROM addresses WHERE user_id = :user_id ORDER BY id DESC LIMIT 1");
                 $fallbackStmt->execute([':user_id' => $userId]);
@@ -1027,15 +1131,16 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'delete_address') {
                     $conn->prepare("UPDATE addresses SET is_default = 1 WHERE id = :id AND user_id = :user_id")
                         ->execute([':id' => $fallback['id'], ':user_id' => $userId]);
                 }
-            }
+        }
 
-            if ($isAjax) {
+        if ($isAjax) {
                 header('Content-Type: application/json');
                 echo json_encode(['success' => true, 'message' => 'Address deleted successfully!']);
                 exit;
             }
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Address deleted successfully!'];
+            logActivity($conn, $userId, 'address_deleted', 'address', $addressId);
             header("Location: ../gb/settings.php");
             exit;
         }
@@ -1180,6 +1285,18 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'place_order') {
 
         $conn->commit();
 
+        // Notifications: order placed
+        $notifOrderNumber = !empty($orderNumber) ? $orderNumber : ('GB-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT));
+        $notifCustomerName = trim((($_SESSION['user_data']['first_name'] ?? '') . ' ' . ($_SESSION['user_data']['last_name'] ?? '')));
+        createNotification($conn, $userId, $orderId, 'Order Received', 'Your order ' . $notifOrderNumber . ' has been received and is pending review.');
+        $adminStmt = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+        while ($admin = $adminStmt->fetch(PDO::FETCH_ASSOC)) {
+            createNotification($conn, $admin['id'], $orderId, 'New Order Received', 'Customer ' . htmlspecialchars($notifCustomerName) . ' placed order ' . $notifOrderNumber . '.');
+        }
+
+        // Activity log: order placed
+        logActivity($conn, $userId, 'order_placed', 'order', $orderId);
+
         if ($isAjax) {
             header('Content-Type: application/json');
             echo json_encode([
@@ -1243,7 +1360,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_order_status')
     // Delivery-related statuses for delivery orders are managed by delivery progress.
 
     try {
-        $current = $conn->prepare("SELECT order_status, order_type FROM orders WHERE id = :id");
+        $current = $conn->prepare("SELECT order_status, order_type, user_id FROM orders WHERE id = :id");
         $current->execute([':id' => $orderId]);
         $row = $current->fetch(PDO::FETCH_ASSOC);
 
@@ -1293,6 +1410,31 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_order_status')
 }
 
         $conn->commit();
+
+        // Notifications: order status change (customer)
+        $notifCustomerUserId = (int) ($row['user_id'] ?? 0);
+        $notifOrderNumber = 'GB-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT);
+        if ($notifCustomerUserId) {
+            if ($newStatus === 'Preparing') {
+                createNotification($conn, $notifCustomerUserId, $orderId, 'Order Being Prepared', 'Your order ' . $notifOrderNumber . ' is now being prepared.');
+            } elseif ($newStatus === 'Completed') {
+                createNotification($conn, $notifCustomerUserId, $orderId, 'Order Completed', 'Your order ' . $notifOrderNumber . ' has been completed.');
+            } elseif ($newStatus === 'Cancelled') {
+                $reasonText = $remarks !== '' ? ' (' . htmlspecialchars($remarks) . ')' : '';
+                createNotification($conn, $notifCustomerUserId, $orderId, 'Order Cancelled', 'Your order ' . $notifOrderNumber . ' has been cancelled.' . $reasonText);
+            }
+        }
+
+        // Activity log: order status change (admin actor)
+        $orderActionMap = [
+            'Preparing' => 'order_preparing',
+            'Completed' => 'order_completed',
+            'Cancelled' => 'order_cancelled',
+        ];
+        $orderAction = $orderActionMap[$newStatus] ?? null;
+        if ($orderAction) {
+            logActivity($conn, $userId, $orderAction, 'order', $orderId);
+        }
 
         if ($isAjax) {
             header('Content-Type: application/json');
@@ -1397,6 +1539,25 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'confirm_delivery') {
         ]);
         $conn->commit();
 
+        // Activity log + notifications: delivery confirmed (customer actor)
+        $deliveryStmt = $conn->prepare("SELECT id, delivery_person FROM deliveries WHERE order_id = :order_id LIMIT 1");
+        $deliveryStmt->execute([':order_id' => $orderId]);
+        $deliveryRow = $deliveryStmt->fetch(PDO::FETCH_ASSOC);
+        if ($deliveryRow) {
+            logActivity($conn, $userId, 'delivery_confirmed', 'delivery', $deliveryRow['id']);
+
+            // Notify rider
+            if ($deliveryRow['delivery_person']) {
+                createNotification($conn, (int) $deliveryRow['delivery_person'], $orderId, 'Delivery Confirmed', 'Customer confirmed delivery for order GB-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT) . '.');
+            }
+
+            // Notify admin(s)
+            $adminStmt = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+            while ($admin = $adminStmt->fetch(PDO::FETCH_ASSOC)) {
+                createNotification($conn, $admin['id'], $orderId, 'Delivery Confirmed', 'Customer confirmed delivery for order GB-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT) . '.');
+            }
+        }
+
         if ($isAjax) {
             header('Content-Type: application/json');
             echo json_encode(['success' => true, 'message' => 'Delivery confirmed. Thank you!']);
@@ -1415,6 +1576,111 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'confirm_delivery') {
             exit;
         }
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while confirming delivery.'];
+        header('Location: ../gb/my_orders.php');
+        exit;
+    }
+}
+
+// Submit Feedback (customer rates a completed order)
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'submit_feedback') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    $userId = getCurrentUserId();
+
+    if (!$userId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'User not logged in.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please log in.'];
+        header('Location: ../login.php');
+        exit;
+    }
+
+    $orderId = isset($_POST['order_id']) ? (int) $_POST['order_id'] : 0;
+    $foodRating = isset($_POST['food_rating']) ? (float) $_POST['food_rating'] : 0;
+    $deliveryRating = isset($_POST['delivery_rating']) ? (float) $_POST['delivery_rating'] : 0;
+    $serviceRating = isset($_POST['service_rating']) ? (float) $_POST['service_rating'] : 0;
+    $comment = trim($_POST['comment'] ?? '');
+
+    if ($orderId <= 0 || $foodRating < 0 || $foodRating > 5 || $deliveryRating < 0 || $deliveryRating > 5 || $serviceRating < 0 || $serviceRating > 5) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Invalid feedback data.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid feedback data.'];
+        header('Location: ../gb/my_orders.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("SELECT id, order_status FROM orders WHERE id = :id AND user_id = :user_id");
+        $stmt->execute([':id' => $orderId, ':user_id' => $userId]);
+        $order = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$order) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Order not found.']);
+                exit;
+            }
+            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Order not found.'];
+            header('Location: ../gb/my_orders.php');
+            exit;
+        }
+
+        if (($order['order_status'] ?? '') !== 'Completed') {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Feedback is only allowed for completed orders.']);
+                exit;
+            }
+            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Feedback is only allowed for completed orders.'];
+            header('Location: ../gb/my_orders.php');
+            exit;
+        }
+
+        $existing = $conn->prepare("SELECT id FROM feedback WHERE order_id = :order_id AND user_id = :user_id LIMIT 1");
+        $existing->execute([':order_id' => $orderId, ':user_id' => $userId]);
+        if ($existing->fetch()) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'You have already submitted feedback for this order.']);
+                exit;
+            }
+            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'You have already submitted feedback for this order.'];
+            header('Location: ../gb/my_orders.php');
+            exit;
+        }
+
+        $ins = $conn->prepare("INSERT INTO feedback (order_id, user_id, food_rating, delivery_rating, service_rating, comment) VALUES (:order_id, :user_id, :food_rating, :delivery_rating, :service_rating, :comment)");
+        $ins->execute([
+            ':order_id' => $orderId,
+            ':user_id' => $userId,
+            ':food_rating' => $foodRating,
+            ':delivery_rating' => $deliveryRating,
+            ':service_rating' => $serviceRating,
+            ':comment' => $comment,
+        ]);
+
+        logActivity($conn, $userId, 'feedback_submitted', 'order', $orderId);
+
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => true, 'message' => 'Thank you for your feedback!']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'success', 'message' => 'Thank you for your feedback!'];
+        header('Location: ../gb/my_orders.php');
+        exit;
+    } catch (\PDOException $e) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Something went wrong while submitting feedback.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while submitting feedback.'];
         header('Location: ../gb/my_orders.php');
         exit;
     }
@@ -1684,6 +1950,17 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'submit_payment') {
         ]);
 
         if ($result) {
+            $notifOrderIdForNotif = (int) $orderId;
+            $notifCustomerName = trim((($_SESSION['user_data']['first_name'] ?? '') . ' ' . ($_SESSION['user_data']['last_name'] ?? '')));
+            $adminStmt = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+            while ($admin = $adminStmt->fetch(PDO::FETCH_ASSOC)) {
+                createNotification($conn, $admin['id'], $notifOrderIdForNotif, 'Payment Submitted', 'Customer ' . htmlspecialchars($notifCustomerName) . ' submitted a payment receipt for order GB-' . str_pad((string) $notifOrderIdForNotif, 6, '0', STR_PAD_LEFT) . ' awaiting verification.');
+            }
+
+            // Activity log: payment submitted
+            $newPaymentId = (int) $conn->lastInsertId();
+            logActivity($conn, $userId, 'payment_submitted', 'payment', $newPaymentId);
+
             if ($isAjax) {
                 header('Content-Type: application/json');
                 echo json_encode([
@@ -1836,6 +2113,25 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'verify_payment') {
         }
 
         $conn->commit();
+
+        // Notifications: payment verified/rejected (customer)
+        $notifOrderId = (int) ($paymentRow['order_id'] ?? 0);
+        $customerStmt = $conn->prepare("SELECT user_id FROM orders WHERE id = :id");
+        $customerStmt->execute([':id' => $notifOrderId]);
+        $orderRow = $customerStmt->fetch(PDO::FETCH_ASSOC);
+        $customerUserId = (int) ($orderRow['user_id'] ?? 0);
+        if ($customerUserId) {
+            if ($newStatus === 'approved') {
+                createNotification($conn, $customerUserId, $notifOrderId, 'Payment Approved', 'Your payment has been verified and approved. Your order is now being processed.');
+            } else {
+                $reasonText = $remarks !== '' ? ' (' . htmlspecialchars($remarks) . ')' : '';
+                createNotification($conn, $customerUserId, $notifOrderId, 'Payment Rejected', 'Your payment submission was rejected.' . $reasonText);
+            }
+        }
+
+        // Activity log: payment verified/rejected (admin actor)
+        $paymentAction = ($newStatus === 'approved') ? 'payment_approved' : 'payment_rejected';
+        logActivity($conn, $userId, $paymentAction, 'payment', $paymentId);
 
         if ($isAjax) {
             header('Content-Type: application/json');
@@ -2760,7 +3056,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'assign_delivery') {
         ensureDeliveryTables($conn);
         $conn->beginTransaction();
 
-        $orderStmt = $conn->prepare("SELECT id, order_type, order_status FROM orders WHERE id = :id");
+        $orderStmt = $conn->prepare("SELECT id, order_type, order_status, user_id FROM orders WHERE id = :id");
         $orderStmt->execute([':id' => $orderId]);
         $order = $orderStmt->fetch(PDO::FETCH_ASSOC);
         if (!$order || (int) $order['order_type'] !== 1) {
@@ -2861,6 +3157,17 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'assign_delivery') {
 
         $conn->commit();
 
+        // Notifications: rider assigned (rider + customer)
+        $notifOrderNumber = 'GB-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT);
+        $notifCustomerUserId = (int) ($order['user_id'] ?? 0);
+        if ($notifCustomerUserId) {
+            createNotification($conn, $notifCustomerUserId, $orderId, 'Rider Assigned', 'A rider has been assigned to your order ' . $notifOrderNumber . '.');
+        }
+        createNotification($conn, $riderId, $orderId, 'New Delivery Assigned', 'You have been assigned to deliver order ' . $notifOrderNumber . '.');
+
+        // Activity log: rider assigned (admin actor)
+        logActivity($conn, $userId, 'rider_assigned', 'delivery', $deliveryId);
+
         if ($isAjax) {
             header('Content-Type: application/json');
             echo json_encode(['success' => true, 'message' => 'Rider assigned successfully.', 'delivery_id' => $deliveryId]);
@@ -2928,7 +3235,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_delivery_statu
         ensureDeliveryTables($conn);
         $conn->beginTransaction();
 
-        $stmt = $conn->prepare("SELECT d.id, d.order_id, d.delivery_person, d.delivery_status, o.order_status FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE d.id = :id");
+        $stmt = $conn->prepare("SELECT d.id, d.order_id, d.delivery_person, d.delivery_status, o.order_status, o.user_id FROM deliveries d JOIN orders o ON o.id = d.order_id WHERE d.id = :id");
         $stmt->execute([':id' => $deliveryId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
@@ -3044,6 +3351,50 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_delivery_statu
 
         $conn->commit();
 
+        // Notifications: delivery status change (customer + admin on cancel)
+        $notifCustomerUserId = (int) ($row['user_id'] ?? 0);
+        $notifOrderNumber = 'GB-' . str_pad((string) ($row['order_id'] ?? 0), 6, '0', STR_PAD_LEFT);
+        if ($notifCustomerUserId) {
+            if ($newStatus === 'picked_up') {
+                createNotification($conn, $notifCustomerUserId, (int) $row['order_id'], 'Order Picked Up', 'Your order ' . $notifOrderNumber . ' has been picked up for delivery.');
+            } elseif ($newStatus === 'out_for_delivery') {
+                createNotification($conn, $notifCustomerUserId, (int) $row['order_id'], 'Out for Delivery', 'Your order ' . $notifOrderNumber . ' is out for delivery.');
+            } elseif ($newStatus === 'delivered') {
+                createNotification($conn, $notifCustomerUserId, (int) $row['order_id'], 'Order Delivered', 'Your order ' . $notifOrderNumber . ' has been delivered.');
+            } elseif ($newStatus === 'cancelled') {
+                $reasonText = $failureReason !== '' ? ' (' . htmlspecialchars($failureReason) . ')' : '';
+                createNotification($conn, $notifCustomerUserId, (int) $row['order_id'], 'Delivery Cancelled', 'Your delivery for order ' . $notifOrderNumber . ' has been cancelled.' . $reasonText);
+                $adminStmt = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+                while ($admin = $adminStmt->fetch(PDO::FETCH_ASSOC)) {
+                    createNotification($conn, $admin['id'], (int) $row['order_id'], 'Delivery Cancelled', 'Delivery for order ' . $notifOrderNumber . ' was cancelled by rider.' . $reasonText);
+                }
+            }
+        }
+
+        // Notify admin(s) of delivery lifecycle changes
+        $adminStmt = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+        while ($admin = $adminStmt->fetch(PDO::FETCH_ASSOC)) {
+            if ($newStatus === 'picked_up') {
+                createNotification($conn, $admin['id'], (int) $row['order_id'], 'Order Picked Up', 'Rider picked up order ' . $notifOrderNumber . ' for delivery.');
+            } elseif ($newStatus === 'out_for_delivery') {
+                createNotification($conn, $admin['id'], (int) $row['order_id'], 'Out for Delivery', 'Order ' . $notifOrderNumber . ' is out for delivery.');
+            } elseif ($newStatus === 'delivered') {
+                createNotification($conn, $admin['id'], (int) $row['order_id'], 'Order Delivered', 'Order ' . $notifOrderNumber . ' has been delivered.');
+            }
+        }
+
+        // Activity log: delivery status change (rider/admin actor)
+        $deliveryActionMap = [
+            'picked_up' => 'delivery_picked_up',
+            'out_for_delivery' => 'delivery_out_for_delivery',
+            'delivered' => 'delivery_delivered',
+            'cancelled' => 'delivery_cancelled',
+        ];
+        $deliveryAction = $deliveryActionMap[$newStatus] ?? null;
+        if ($deliveryAction) {
+            logActivity($conn, $userId, $deliveryAction, 'delivery', $deliveryId);
+        }
+
         if ($isAjax) {
             header('Content-Type: application/json');
             echo json_encode(['success' => true, 'message' => 'Delivery status updated successfully.']);
@@ -3061,6 +3412,163 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_delivery_statu
         }
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while updating the delivery status.'];
         header('Location: ../gb/deliveries.php');
+        exit;
+    }
+}
+
+// Get Notifications (customer/admin/rider)
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_notifications') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    $userId = getCurrentUserId();
+
+    if (!$userId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'User not logged in.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please log in.'];
+        header('Location: ../login.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("
+            SELECT id, order_id, title, message, is_read, created_at
+            FROM notifications
+            WHERE user_id = :user_id
+            ORDER BY created_at DESC
+            LIMIT 20
+        ");
+        $stmt->execute([':user_id' => $userId]);
+        $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $unreadCount = 0;
+        foreach ($notifications as $n) {
+            if (empty($n['is_read']) || $n['is_read'] === '0') {
+                $unreadCount++;
+            }
+        }
+
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode([
+                'success' => true,
+                'notifications' => $notifications,
+                'unread_count' => $unreadCount,
+            ]);
+            exit;
+        }
+
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid notifications request.'];
+        header('Location: ../gb/dashboard.php');
+        exit;
+
+    } catch (\PDOException $e) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Something went wrong while fetching notifications.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while fetching notifications.'];
+        header('Location: ../gb/dashboard.php');
+        exit;
+    }
+}
+
+// Mark Notification Read
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'mark_notification_read') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    $userId = getCurrentUserId();
+
+    if (!$userId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'User not logged in.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please log in.'];
+        header('Location: ../login.php');
+        exit;
+    }
+
+    $notificationId = isset($_POST['notification_id']) ? (int) $_POST['notification_id'] : 0;
+
+    if (!$notificationId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Notification ID is required.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid notification ID.'];
+        header('Location: ../gb/dashboard.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("UPDATE notifications SET is_read = '1' WHERE id = :id AND user_id = :user_id");
+        $result = $stmt->execute([':id' => $notificationId, ':user_id' => $userId]);
+
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => (bool) $result, 'message' => $result ? 'Notification marked as read.' : 'Failed to mark notification as read.']);
+            exit;
+        }
+
+        $_SESSION['toast'] = $result ? ['type' => 'success', 'message' => 'Notification marked as read.'] : ['type' => 'danger', 'message' => 'Failed to mark notification as read.'];
+        header('Location: ../gb/dashboard.php');
+        exit;
+
+    } catch (\PDOException $e) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Something went wrong while marking notification as read.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while marking notification as read.'];
+        header('Location: ../gb/dashboard.php');
+        exit;
+    }
+}
+
+// Mark All Notifications Read
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'mark_all_notifications_read') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    $userId = getCurrentUserId();
+
+    if (!$userId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'User not logged in.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please log in.'];
+        header('Location: ../login.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("UPDATE notifications SET is_read = '1' WHERE user_id = :user_id");
+        $stmt->execute([':user_id' => $userId]);
+
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => true, 'message' => 'All notifications marked as read.']);
+            exit;
+        }
+
+        $_SESSION['toast'] = ['type' => 'success', 'message' => 'All notifications marked as read.'];
+        header('Location: ../gb/dashboard.php');
+        exit;
+
+    } catch (\PDOException $e) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Something went wrong while marking notifications as read.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while marking notifications as read.'];
+        header('Location: ../gb/dashboard.php');
         exit;
     }
 }

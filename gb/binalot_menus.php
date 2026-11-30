@@ -40,7 +40,7 @@ $menuItems = $conn->query(
    LEFT JOIN categories c ON c.id = m.category_id
    WHERE m.is_available = 1
      AND (c.status = 1 OR c.status IS NULL)
-   ORDER BY c.name ASC, m.name ASC"
+   ORDER BY c.name DESC, m.name DESC"
 )->fetchAll(PDO::FETCH_ASSOC);
 ?>
 

@@ -203,7 +203,12 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       if (emptyState) {
-        emptyState.style.display = visibleItems.length ? 'none' : 'block';
+        // When "All" is selected, never show the empty state if items exist in the DOM.
+        if (filterValue === 'all' && menuItems.length) {
+          emptyState.style.display = 'none';
+        } else {
+          emptyState.style.display = visibleItems.length ? 'none' : 'block';
+        }
       }
     }
 

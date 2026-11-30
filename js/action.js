@@ -639,7 +639,7 @@ if (typeof jQuery === 'undefined') {
                 <p class="address-copy">${addressText}</p>
                 <p class="address-copy small mb-2"><strong>Phone:</strong> ${phoneText}</p>
                 <div class="address-buttons">
-                  <button class="btn btn-sm btn-edit-address" type="button"
+                  <button class="btn btn-xs btn-outline-secondary btn-edit-address" type="button"
                     data-address-id="${address.id}"
                     data-address-type="${escapeHtml(address.type || 'Home')}"
                     data-address="${escapeHtml(address.address || '')}"
@@ -648,7 +648,7 @@ if (typeof jQuery === 'undefined') {
                     title="Edit">
                     <i class="fa-solid fa-pen"></i>
                   </button>
-                  <button class="btn btn-sm btn-delete-address" type="button" data-address-id="${address.id}" title="Delete">
+                  <button class="btn btn-xs btn-outline-danger btn-delete-address" type="button" data-address-id="${address.id}" title="Delete">
                     <i class="fa-solid fa-trash"></i>
                   </button>
                 </div>

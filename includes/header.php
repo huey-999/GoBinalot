@@ -136,6 +136,9 @@ $pageTitle = $pageTitleMap[$currentPage] ?? $siteName;
   <link rel="icon" type="image/png" href="img/logo.jpg">   
   
   <link rel="stylesheet" href="css/style.css">
+
+  <!-- jQuery (required by script.js) -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 </head>
 <body>
 

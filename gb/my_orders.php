@@ -21,7 +21,8 @@ if ($userId) {
               d.dispatched_at AS delivery_dispatched_at, d.eta AS delivery_eta,
               d.delivered_at AS delivery_delivered_at,
               r.first_name AS rider_first_name, r.last_name AS rider_last_name,
-              GROUP_CONCAT(CONCAT(oi.quantity, 'x ', oi.item_name) SEPARATOR ', ') as items_summary
+              GROUP_CONCAT(CONCAT(oi.quantity, 'x ', oi.item_name) SEPARATOR ', ') as items_summary,
+             (SELECT f.id FROM feedback f WHERE f.order_id = o.id LIMIT 1) AS feedback_id
       FROM orders o
       JOIN users u ON u.id = o.user_id
       LEFT JOIN addresses a ON a.id = o.address_id
@@ -91,6 +92,7 @@ $statusBadgeClass = [
                     $orderStatus = $order['order_status'] ?? '—';
                     $badgeClass = $statusBadgeClass[$orderStatus] ?? 'bg-secondary';
                     $orderJson = json_encode($order);
+                    $feedbackId = !empty($order['feedback_id']) ? (int) $order['feedback_id'] : 0;
                   ?>
                   <tr>
                     <td class="fw-bold"><?= htmlspecialchars($orderNumber) ?></td>
@@ -112,6 +114,11 @@ $statusBadgeClass = [
                         <?php if ($isCustomer && (int) ($order['order_type'] ?? 0) === 1 && $orderStatus === 'Delivered') : ?>
                           <button type="button" class="btn btn-xs btn-primary btn-confirm-delivery" data-order-id="<?= $order['id'] ?>" title="Confirm Delivery">
                             <i class="fa-solid fa-check"></i>
+                          </button>
+                        <?php endif; ?>
+                        <?php if ($isCustomer && $orderStatus === 'Completed' && !$feedbackId) : ?>
+                          <button type="button" class="btn btn-xs btn-success btn-leave-feedback" data-order-id="<?= $order['id'] ?>" data-order-number="<?= htmlspecialchars($orderNumber) ?>" data-order-type="<?= (int) ($order['order_type'] ?? 0) ?>" title="Leave Feedback">
+                            <i class="fa-solid fa-star-half-stroke"></i>
                           </button>
                         <?php endif; ?>
                       </div>
@@ -207,6 +214,66 @@ $statusBadgeClass = [
 $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
 ?>
 <?php include '../includes/gcash_modal.php'; ?>
+
+<!-- Feedback modal -->
+<div class="modal fade" id="feedbackModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-sm">
+      <div class="modal-header border-0 pb-2">
+        <h5 class="modal-title fw-bold text-success">Leave Feedback</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-3">
+        <input type="hidden" id="feedbackOrderId">
+        <div class="mb-3 small text-muted">Order <span id="feedbackOrderNumber" class="fw-bold"></span></div>
+
+        <div class="mb-3 feedback-rating-group" data-field="food">
+          <label class="form-label small fw-semibold">Food Quality</label>
+          <div class="star-rating" data-field="food_rating" data-min="1">
+            <i class="fa-regular fa-star" data-value="1"></i>
+            <i class="fa-regular fa-star" data-value="2"></i>
+            <i class="fa-regular fa-star" data-value="3"></i>
+            <i class="fa-regular fa-star" data-value="4"></i>
+            <i class="fa-regular fa-star" data-value="5"></i>
+          </div>
+        </div>
+
+        <div class="mb-3 feedback-rating-group" data-field="delivery">
+          <label class="form-label small fw-semibold">Delivery</label>
+          <div class="star-rating" data-field="delivery_rating" data-min="0">
+            <i class="fa-regular fa-star" data-value="0" title="None"></i>
+            <i class="fa-regular fa-star" data-value="1"></i>
+            <i class="fa-regular fa-star" data-value="2"></i>
+            <i class="fa-regular fa-star" data-value="3"></i>
+            <i class="fa-regular fa-star" data-value="4"></i>
+            <i class="fa-regular fa-star" data-value="5"></i>
+          </div>
+          <div class="form-text text-muted small">Not applicable for pickup orders.</div>
+        </div>
+
+        <div class="mb-3 feedback-rating-group" data-field="service">
+          <label class="form-label small fw-semibold">Service</label>
+          <div class="star-rating" data-field="service_rating" data-min="1">
+            <i class="fa-regular fa-star" data-value="1"></i>
+            <i class="fa-regular fa-star" data-value="2"></i>
+            <i class="fa-regular fa-star" data-value="3"></i>
+            <i class="fa-regular fa-star" data-value="4"></i>
+            <i class="fa-regular fa-star" data-value="5"></i>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Comment</label>
+          <textarea class="form-control form-control-sm" id="feedbackComment" rows="3" placeholder="Tell us about your experience..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success btn-sm" id="btnSubmitFeedback">Submit Feedback</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
   (function () {
@@ -422,8 +489,95 @@ $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
      if (orderId) confirmDelivery(orderId);
    });
 
-   $(document).on('click', '.btn-confirm-delivery', function () {
-     const orderId = $(this).data('order-id');
-     if (orderId) confirmDelivery(orderId);
-   });
- </script>
+    $(document).on('click', '.btn-confirm-delivery', function () {
+      const orderId = $(this).data('order-id');
+      if (orderId) confirmDelivery(orderId);
+    });
+
+    // Leave Feedback
+    $(document).on('click', '.btn-leave-feedback', function () {
+      const $btn = $(this);
+      const orderId = $btn.data('order-id');
+      const orderNumber = $btn.data('order-number') || '';
+      const orderType = parseInt($btn.data('order-type') || 0, 10);
+
+      $('#feedbackOrderId').val(orderId);
+      $('#feedbackOrderNumber').text(orderNumber);
+
+      // Show/hide delivery rating for pickup vs delivery orders
+      const $deliveryGroup = $('#feedbackModal .feedback-rating-group[data-field="delivery"]');
+      if (orderType === 0) {
+        $deliveryGroup.hide();
+        $('#feedbackModal .star-rating[data-field="delivery_rating"]').attr('data-rating', '0');
+        setStars('#feedbackModal .star-rating[data-field="delivery_rating"]', 0);
+      } else {
+        $deliveryGroup.show();
+      }
+
+      // Reset ratings
+      $('#feedbackModal .star-rating').each(function () {
+        setStars(this, parseInt($(this).attr('data-min') || 0, 10));
+      });
+      $('#feedbackComment').val('');
+
+      new bootstrap.Modal(document.getElementById('feedbackModal')).show();
+    });
+
+    function setStars(ratingEl, value) {
+      const $stars = $(ratingEl).find('i');
+      $stars.each(function (idx) {
+        const val = $(this).data('value');
+        const active = val <= value && value > 0;
+        if (active) {
+          $(this).removeClass('fa-regular').addClass('fa-solid').css('color', '#f5b301');
+        } else {
+          $(this).removeClass('fa-solid').addClass('fa-regular').css('color', '');
+        }
+      });
+      $(ratingEl).attr('data-rating', value > 0 ? value : $(ratingEl).attr('data-min') || 0);
+    }
+
+    $('#feedbackModal').on('click', '.star-rating i', function () {
+      const $this = $(this);
+      const $container = $this.closest('.star-rating');
+      const value = parseInt($this.data('value'), 10);
+      setStars($container, value);
+    });
+
+    $('#btnSubmitFeedback').on('click', function () {
+      const orderId = $('#feedbackOrderId').val();
+      const foodRating = parseInt($('#feedbackModal .star-rating[data-field="food_rating"]').attr('data-rating') || 0, 10);
+      const deliveryRating = parseInt($('#feedbackModal .star-rating[data-field="delivery_rating"]').attr('data-rating') || 0, 10);
+      const serviceRating = parseInt($('#feedbackModal .star-rating[data-field="service_rating"]').attr('data-rating') || 0, 10);
+      const comment = $('#feedbackComment').val();
+
+      if (!orderId) return;
+
+      $.ajax({
+        url: '../includes/actions.php',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+          form_type: 'submit_feedback',
+          order_id: orderId,
+          food_rating: foodRating,
+          delivery_rating: deliveryRating,
+          service_rating: serviceRating,
+          comment: comment,
+        },
+        success: function (response) {
+          if (response && response.success) {
+            if (typeof showToast === 'function') showToast(response.message || 'Thank you for your feedback!', 'success');
+            const modal = bootstrap.Modal.getInstance(document.getElementById('feedbackModal'));
+            if (modal) modal.hide();
+            setTimeout(function () { window.location.reload(); }, 600);
+            return;
+          }
+          alert((response && response.message) ? response.message : 'Failed to submit feedback.');
+        },
+        error: function () {
+          alert('Something went wrong while submitting feedback.');
+        }
+      });
+    });
+  </script>
