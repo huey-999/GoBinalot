@@ -114,10 +114,11 @@ function gobinalotMenuSlug($value) {
         <div class="col-lg-6">
           <span class="text-uppercase text-success small fw-bold" style="letter-spacing: 1px;">Our Story</span>
           <h2 class="display-6 fw-bold mb-3 text-success">Warm Filipino Tradition & Home-Style Flavors</h2>
-          <p class="text-muted mb-4">At <strong>Binalot sa Bukid</strong>, we bring back the joyous tradition of Filipino family dining (*salo-salo*) wrapped in natural, fragrant banana leaves. Each *binalot* meal is prepared with passion and inherited family recipes that bring you closer to home.</p>
+          <p class="text-muted mb-4">Binalot Sa Bukid is a well-known eatery located on Halang Street in Barangay San Francisco, Biñan, Laguna. It was started in 1990 by Rosa Bayran Almeida and her husband, Lureano Omalin Almeida, as a small stall by the roadside, at a time when the area was still undeveloped and talahib grass grew along the roads. As the months and years passed, the eatery became known by word of mouth. Its first customers were mostly older people who told others about the binalot, and the story spread from one person to another until more and more people were eating there and even traveling from far places to do so. It serves classic Filipino dishes such as pork chop, chicken adobo, and beef tapa, all served in the traditional binalot style.</p>
+          <p class="text-muted mb-4">Through the years, the eatery has served many kinds of customers, including celebrities, athletes, and social media influencers or vloggers, although most of its customers are politicians from different places. As the business grew, Rosa and Lureano decided to pass it on to their children. They first gave a stall to their third child, Raul Bayran Almeida, which turned the original single stall into two. After Rosa passed away, the other stall was handled by their youngest child, Laila Almeida Pablo. Rosa and Lureano had decided on this arrangement a long time ago, because their eldest child already had a business of their own, their second child was already helping in the business, and their fourth child is a head nurse. Today, the two stalls carry on the Binalot Sa Bukid name.</p>
           
           <!-- Key Features List -->
-          <div class="row g-3">
+          <!-- <div class="row g-3">
             <div class="col-sm-6">
               <div class="d-flex align-items-start gap-3">
                 <div class="feature-icon flex-shrink-0"><i class="fa-solid fa-leaf"></i></div>
@@ -154,7 +155,8 @@ function gobinalotMenuSlug($value) {
                 </div>
               </div>
             </div>
-          </div><!-- End Features Row -->
+          </div> -->
+          <!-- End Features Row -->
 
         </div>
       </div>

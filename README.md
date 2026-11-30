@@ -29,6 +29,7 @@ The app is not yet production-ready (delivery management, reports, notifications
 - Fixed PHP syntax error in `gb/binalot_menus.php`.
 - Category filter pills and search bar now filter menu items by category/name/description.
 - Empty-state message centers correctly when all items are filtered out.
+- Fixed `Uncaught ReferenceError: $ is not defined` on public pages by loading jQuery in `includes/header.php` before `script.js`.
 - Checkout summary shows an itemized list (names, quantities, subtotals) and updates `Items` count correctly.
 - "Proceed to Checkout" button is visually disabled and does not open the modal when the cart is empty; modal "Place Order" button is also disabled when empty.
 - Checkout modal customer name shows first + last name as printed text instead of an editable input field.
@@ -71,6 +72,9 @@ The app is not yet production-ready (delivery management, reports, notifications
 - Rider dashboard: assigned deliveries, status updates, delivery details (`gb/my_deliveries.php`)
 - Rider cancel delivery with confirmation modal containing Failure Reason field
 - Rider Notes displayed as read-only text in Delivery Summary
+- Admin notification bell with real-time order-status alerts (picked up, out for delivery, delivered)
+- Customer feedback submission with activity logging, plus ratings/comments table on the admin reports page
+- About Us page updated with full Binalot Sa Bukid history on `index.php`
 
 ## What still needs cleanup before the app is considered complete
 
@@ -210,10 +214,10 @@ Completed:
 
 Still to address:
 - [ ] Add migration scripts for the project schema
-- [ ] Remove or guard demo-only logic that assumes data always exists (dashboard, reports, deliveries still static)
+- [ ] Remove or guard demo-only logic that assumes data always exists (dashboard still static)
 - [ ] Standardize validation across all forms
 - [x] Connect remaining admin workflows (deliveries, reports) to real database queries
-- [ ] Reports still use static data
+- [x] Reports page dynamic: real sales/feedback queries, date-range filters, stat cards, empty states, print CSS
 - [ ] Harden session and role-based authorization rules
 - [ ] Improve centralized error logging and message handling
 - [ ] Review upload storage and security for menu images and receipts

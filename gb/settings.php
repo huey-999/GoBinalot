@@ -42,8 +42,8 @@ if ($isAdmin) {
           <div class="table-card p-3">
             <div class="d-flex justify-content-between align-items-center mb-3">
               <h4 class="fw-bold text-success mb-0">Saved Addresses</h4>
-              <button class="btn btn-success btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#addAddressModal">
-                <i class="fa-solid fa-plus me-1"></i> Add Address
+              <button class="btn btn-xs btn-outline-success" type="button" data-bs-toggle="modal" data-bs-target="#addAddressModal" title="Add Address">
+                <i class="fa-solid fa-plus"></i>
               </button>
             </div>
             <div id="addressList" class="address-list">
@@ -62,7 +62,7 @@ if ($isAdmin) {
                     <p class="address-copy"><?php echo nl2br(htmlspecialchars($address['address'] ?? '')); ?></p>
                     <p class="address-copy small mb-2"><strong>Phone:</strong> <?php echo htmlspecialchars($address['contact_number'] ?? ''); ?></p>
                     <div class="address-buttons">
-                      <button class="btn btn-edit-address" type="button"
+                      <button class="btn btn-xs btn-outline-secondary btn-edit-address" type="button"
                         data-address-id="<?php echo (int) $address['id']; ?>"
                         data-address-type="<?php echo htmlspecialchars($address['type'] ?? 'Home'); ?>"
                         data-address="<?php echo htmlspecialchars($address['address'] ?? ''); ?>"
@@ -71,7 +71,7 @@ if ($isAdmin) {
                         title="Edit">
                         <i class="fa-solid fa-pen"></i>
                       </button>
-                      <button class="btn btn-delete-address" type="button" data-address-id="<?php echo (int) $address['id']; ?>" title="Delete">
+                      <button class="btn btn-xs btn-outline-danger btn-delete-address" type="button" data-address-id="<?php echo (int) $address['id']; ?>" title="Delete">
                         <i class="fa-solid fa-trash"></i>
                       </button>
                     </div>

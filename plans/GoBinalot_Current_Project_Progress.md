@@ -143,12 +143,12 @@ The customer ordering workflow is now functional end-to-end from cart to payment
 #### Still Missing
 - Real data dashboards (dashboard.php still has static stats)
 - Delivery assignment workflow
-- Sales reports from real transactions (reports.php still static)
+- `gb/reports.php` now dynamic: real sales/feedback queries, date-range filters, stat cards (all-time totals), empty-state handling, print-ready CSS
 - Audit log tracking
 - Menu or order actions tied to real business rules (some modals non-wired)
 
 ### Conclusion
-Admin order and payment-verification workflows are now functional; dashboard, deliveries, and reports remain UI scaffolding.
+Admin order and payment-verification workflows are now functional; dashboard remains static scaffolding, deliveries implemented, reports now dynamic.
 
 ---
 
@@ -208,18 +208,21 @@ The delivery process is now functional for admin assignment and rider status upd
 
 ## 9. Notifications and Feedback Status
 
-### Status: Not Implemented
+### Status: Implemented (partial)
 
-#### Missing
-- In-app notification system
-- Order/payment status notifications
-- Read/unread tracking
-- Customer feedback ratings/comments
-- Feedback moderation
-- Duplicate feedback prevention
+#### Included
+- Admin notification bell with real-time alerts for order status changes (picked_up, out_for_delivery, delivered)
+- Customer feedback submission (`submit_feedback` handler) with `feedback_submitted` activity log
+- Feedback data surfaced on `gb/my_orders.php` (customer-side) and `gb/reports.php` (admin-side ratings/comments table)
+- Empty-state handling on reports tables when no data matches the selected range
 
-### Conclusion
-These features are part of the plan but are not yet implemented.
+#### Remaining
+- Read/unread tracking for notifications
+- Customer feedback ratings/comments display on customer side beyond order subquery
+- Feedback moderation and duplicate prevention
+
+#### Conclusion
+Notifications and customer feedback are implemented end-to-end; polish items (read/unread, moderation) remain.
 
 ---
 
@@ -255,7 +258,7 @@ Security is better than a basic prototype, but it is not yet strong enough for a
 #### Included
 - Database connection exists
 - Basic MySQL records are referenced in code
-- Tables in use: `users`, `addresses`, `categories`, `menu_items`, `orders`, `order_items`, `payments`, `order_status_history`, `deliveries`, `delivery_status_history`
+- Tables in use: `users`, `addresses`, `categories`, `menu_items`, `orders`, `order_items`, `payments`, `feedback`, `order_status_history`, `deliveries`, `delivery_status_history`
 - `deliveries` and `delivery_status_history` are now used for assignment and tracking
 - A schema dump is available in `sql/schema.sql`
 - `order_type` column added to `orders` (0 = Pickup, 1 = Delivery)
@@ -319,7 +322,7 @@ The project has moved beyond a basic prototype. Customer ordering, GCash payment
 #### What is still missing or incomplete
 - Admin delivery management: dynamic table, rider assignment, delivery status updates
 - Rider dashboard: assigned deliveries, status updates, delivery details
-- Dashboard/reports with real data (still static)
+- Dashboard static; reports dynamic with real queries
 - Notifications and feedback system
 - CSRF protection and security hardening
 - Full database schema/migration scripts

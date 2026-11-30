@@ -176,21 +176,30 @@ $pageTitle = $pageTitleMap[$currentPage] ?? 'GoBinalot';
     <div class="ms-auto d-flex align-items-center gap-3">
       <!-- Quick Notifications -->
       <div class="dropdown">
-        <button class="btn btn-light rounded-circle position-relative" type="button" data-bs-toggle="dropdown">
+        <button class="btn btn-light rounded-circle position-relative" type="button" id="notifBellBtn" data-bs-toggle="dropdown">
           <i class="fa-regular fa-bell text-secondary"></i>
-          <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle"></span>
+          <span id="notifBadge" class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle d-flex align-items-center justify-content-center" style="width:1rem;height:1rem;min-width:1rem;line-height:1;display:none;font-size:0.75rem;font-weight:700;"></span>
         </button>
-        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 p-2" style="width: 280px;">
-          <li class="dropdown-header fw-bold">Recent Alerts</li>
-          <li><a class="dropdown-item small text-wrap py-2" href="#"><i class="fa-solid fa-utensils text-success me-2"></i>New order #GB-1082 received</a></li>
-          <li><a class="dropdown-item small text-wrap py-2" href="#"><i class="fa-solid fa-calendar-check text-warning me-2"></i>New reservation for 6 guests</a></li>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 p-2" style="width: 320px;">
+          <li class="dropdown-header fw-bold d-flex justify-content-between align-items-center">
+            Recent Alerts
+            <button type="button" id="notifMarkAllRead" class="btn btn-link btn-sm p-0 small text-muted">Mark all as read</button>
+          </li>
+          <li>
+            <div id="notifList" class="p-1">
+              <div class="dropdown-item text-center text-muted small py-2">Loading alerts...</div>
+            </div>
+          </li>
+          <li id="notifEmpty" class="dropdown-item text-center text-muted small py-2" style="display:none;">No new alerts.</li>
         </ul>
       </div>
 
       <!-- Profile Dropdown -->
       <div class="dropdown">
         <a href="#" class="d-flex align-items-center gap-2 text-decoration-none dropdown-toggle" data-bs-toggle="dropdown">
-          <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80" alt="Admin Avatar" class="rounded-circle" style="width: 38px; height: 38px; object-fit: cover;">
+          <div class="user-avatar-initials rounded-circle d-flex align-items-center justify-content-center" style="width:38px;height:38px;font-size:0.85rem;font-weight:700;color:#fff;background:var(--primary-color,#2e6f40);">
+            <?= htmlspecialchars(strtoupper(substr($_SESSION['user_data']['first_name'] ?? '', 0, 1) . substr($_SESSION['user_data']['last_name'] ?? '', 0, 1)) ?: 'U') ?>
+          </div>
           <span class="fw-semibold small text-dark d-none d-lg-inline"><?= $_SESSION['user_data']['first_name'] . ' ' . $_SESSION['user_data']['last_name']; ?></span>
         </a>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
@@ -214,5 +223,151 @@ $pageTitle = $pageTitleMap[$currentPage] ?? 'GoBinalot';
       const toastElList = document.querySelectorAll('.toast:not([data-manual-toast="true"])');
       const toastList = [...toastElList].map(toastEl => new bootstrap.Toast(toastEl));
       toastList.forEach(toast => toast.show());
+
+      // Notifications
+      const notifBellBtn = document.getElementById('notifBellBtn');
+      const notifBadge = document.getElementById('notifBadge');
+      const notifList = document.getElementById('notifList');
+      const notifEmpty = document.getElementById('notifEmpty');
+      const notifMarkAllRead = document.getElementById('notifMarkAllRead');
+      const currentRole = <?= json_encode($_SESSION['user_data']['role'] ?? 'customer') ?>;
+
+      const notifIconMap = {
+        'Order Received': ['fa-utensils', 'text-success'],
+        'New Order Received': ['fa-utensils', 'text-success'],
+        'Payment Submitted': ['fa-credit-card', 'text-warning'],
+        'Payment Approved': ['fa-credit-card', 'text-success'],
+        'Payment Rejected': ['fa-credit-card', 'text-danger'],
+        'Rider Assigned': ['fa-motorcycle', 'text-primary'],
+        'New Delivery Assigned': ['fa-motorcycle', 'text-primary'],
+        'Order Being Prepared': ['fa-fire', 'text-warning'],
+        'Order Completed': ['fa-circle-check', 'text-success'],
+        'Order Cancelled': ['fa-ban', 'text-danger'],
+        'Order Picked Up': ['fa-motorcycle', 'text-info'],
+        'Out for Delivery': ['fa-motorcycle', 'text-warning'],
+        'Order Delivered': ['fa-house', 'text-success'],
+        'Delivery Cancelled': ['fa-ban', 'text-danger'],
+      };
+
+      function notifIcon(title) {
+        const entry = notifIconMap[title] || ['fa-bell', 'text-secondary'];
+        return '<i class="fa-solid ' + entry[0] + ' me-2 ' + entry[1] + '"></i>';
+      }
+
+      function notifLink(n) {
+        const t = (n.title || '');
+        if (currentRole === 'customer') return '../gb/my_orders.php';
+        if (currentRole === 'rider') return '../gb/my_deliveries.php';
+        if (t.indexOf('Payment') !== -1) return '../gb/payments.php';
+        if (t.indexOf('Delivery') !== -1 || t.indexOf('Picked Up') !== -1 || t === 'Out for Delivery') return '../gb/deliveries.php';
+        return '../gb/orders.php';
+      }
+
+      function isEmptyVal(v) {
+        return v === null || v === undefined || v === '';
+      }
+
+      function escapeHtml(text) {
+        if (!text) return '';
+        return String(text)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function fetchNotifications() {
+        fetch('../includes/actions.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+          body: 'form_type=get_notifications'
+        })
+        .then(r => r.json())
+        .then(data => {
+          if (!data || !data.success) return;
+          const unread = parseInt(data.unread_count || 0, 10);
+          if (notifBadge) {
+            notifBadge.textContent = unread;
+            notifBadge.style.display = unread > 0 ? '' : 'none';
+          }
+          renderNotifications(data.notifications || []);
+        })
+        .catch(function () {});
+      }
+
+      function renderNotifications(notifications) {
+        if (!notifList || !notifEmpty) return;
+        if (!notifications || notifications.length === 0) {
+          notifList.innerHTML = '';
+          notifEmpty.style.display = '';
+          return;
+        }
+        notifEmpty.style.display = 'none';
+        notifList.innerHTML = notifications.map(function (n, idx) {
+          const isRead = !isEmptyVal(n.is_read) && n.is_read !== '0';
+          const rowClass = isRead ? 'bg-light' : 'bg-success-subtle';
+          const orderLink = notifLink(n);
+          const separator = idx > 0 ? ' border-top border-secondary border-opacity-25' : '';
+          return '<a class="dropdown-item small text-wrap py-2 ' + rowClass + separator + '" ' +
+            'data-notification-id="' + (n.id || '') + '" ' +
+            'href="' + orderLink + '">' +
+            notifIcon(n.title) +
+            '<div><div class="fw-semibold">' + escapeHtml(n.title) + '</div><div class="text-muted small">' + escapeHtml(n.message) + '</div></div>' +
+            '<div class="text-muted small mt-1">' + escapeHtml(n.created_at || '') + '</div>' +
+            '</a>';
+        }).join('');
+      }
+
+      if (notifBellBtn) {
+        notifBellBtn.addEventListener('click', fetchNotifications);
+      }
+      fetchNotifications();
+
+      if (notifMarkAllRead) {
+        notifMarkAllRead.addEventListener('click', function (e) {
+          e.preventDefault();
+          fetch('../includes/actions.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+            body: 'form_type=mark_all_notifications_read'
+          })
+          .then(r => r.json())
+          .then(data => {
+            if (data && data.success) {
+              fetchNotifications();
+            }
+          })
+          .catch(function () {});
+        });
+      }
+
+      // Single notification click: mark as read then navigate
+      $(document).on('click', '#notifList .dropdown-item', function (e) {
+        e.preventDefault();
+        const $row = $(this);
+        const notificationId = $row.data('notification-id');
+        const orderLink = $row.attr('href');
+        if (!notificationId) {
+          if (orderLink) window.location.href = orderLink;
+          return;
+        }
+        fetch('../includes/actions.php', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          body: 'form_type=mark_notification_read&notification_id=' + notificationId
+        })
+        .then(r => r.json())
+        .then(function () {
+          if (orderLink) window.location.href = orderLink;
+          fetchNotifications();
+        })
+        .catch(function () {
+          if (orderLink) window.location.href = orderLink;
+        });
+      });
     });
   </script>
