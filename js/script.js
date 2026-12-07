@@ -833,14 +833,17 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       const addressId = document.getElementById('selectedAddressId')?.value || 0;
-      if (!addressId) {
+      const addressText = document.getElementById('checkoutAddressText')?.value.trim() || '';
+      const contactNumber = document.getElementById('checkoutPhone')?.value.trim() || '';
+
+      if (!addressId && (!addressText || !contactNumber)) {
         e.preventDefault();
         e.stopPropagation();
         if (window.showToast) {
-          window.showToast('Please select a delivery address before placing your order.', 'danger');
+          window.showToast('Please enter a delivery address and contact number before placing your order.', 'danger');
         } else {
-          console.error('Checkout blocked: no delivery address selected.');
-          alert('Please select a delivery address before placing your order.');
+          console.error('Checkout blocked: no delivery address or contact number.');
+          alert('Please enter a delivery address and contact number before placing your order.');
         }
         return;
       }
@@ -860,7 +863,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       e.preventDefault();
       const orderType = window.selectedOrderType === 'pickup' ? 0 : 1;
-      window.placeOrder(cart, addressId, 'gcash', orderType);
+      window.placeOrder(cart, addressId, 'gcash', orderType, addressText, contactNumber);
     });
   }
 

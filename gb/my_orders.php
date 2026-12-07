@@ -17,7 +17,7 @@ if ($userId) {
   try {
     $stmt = $conn->prepare("
       SELECT o.id, o.order_number, o.order_type, o.subtotal, o.delivery_fee, o.total_amount, o.order_status, o.created_at,
-             u.first_name, u.last_name, a.contact_number, a.address,
+             u.first_name, u.last_name, COALESCE(a.contact_number, u.phone) AS contact_number, a.address,
               d.dispatched_at AS delivery_dispatched_at, d.eta AS delivery_eta,
               d.delivered_at AS delivery_delivered_at,
               r.first_name AS rider_first_name, r.last_name AS rider_last_name,
@@ -165,15 +165,23 @@ $statusBadgeClass = [
           </div>
         </div>
 
-        <div class="mt-3 border rounded p-3">
+        <div class="mt-3 border rounded p-3" id="orderDeliverySection">
           <div class="small text-muted mb-2">Delivery</div>
           <div class="d-flex justify-content-between small mb-1"><span>Rider</span><span id="orderRider">—</span></div>
           <div class="d-flex justify-content-between small mb-1"><span>Dispatched</span><span id="orderDispatchTime">—</span></div>
           <div class="d-flex justify-content-between small mb-1"><span>ETA</span><span id="orderEta">—</span></div>
           <div class="d-flex justify-content-between small mb-1"><span>Delivered</span><span id="orderDeliveryDate">—</span></div>
-          <div class="mt-2" id="confirmDeliveryWrap" style="display:none;">
-            <button type="button" class="btn btn-sm btn-primary" id="btnConfirmDelivery">Confirm Delivery</button>
-          </div>
+        <div class="mt-2" id="confirmDeliveryWrap" style="display:none;">
+          <div class="small text-muted mb-2">Order Actions</div>
+          <button type="button" class="btn btn-sm btn-primary" id="btnConfirmDelivery">Confirm Delivery</button>
+        </div>
+        </div>
+
+        <div class="mt-3 border rounded p-3" id="orderPickupSection" style="display:none;">
+        <div class="mt-2" id="confirmPickupWrap" style="display:none;">
+          <div class="small text-muted mb-2">Order Actions</div>
+          <button type="button" class="btn btn-sm btn-success" id="btnConfirmPickup">Confirm Pickup</button>
+        </div>
         </div>
 
         <div class="mt-3 border rounded p-3">
@@ -306,6 +314,8 @@ $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
 <?php include '../includes/admin_footer.php'; ?>
 
 <script>
+  const CSRF_TOKEN = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
+
   function escapeHtml(text) {
     return String(text)
       .replace(/&/g, '&amp;')
@@ -431,9 +441,9 @@ $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
      // Progress Timeline
      const status = order.order_status || 'Pending';
      const isDeliveryOrder = String(order.order_type) !== '0';
-     const statusOrder = isDeliveryOrder
-       ? ['Pending', 'Paid', 'Preparing', 'Assigned', 'Picked Up', 'Out for Delivery', 'Delivered']
-       : ['Pending', 'Paid', 'Preparing', 'Completed'];
+const statusOrder = isDeliveryOrder
+        ? ['Pending', 'Paid', 'Preparing', 'Assigned', 'Picked Up', 'Out for Delivery', 'Delivered']
+        : ['Pending', 'Paid', 'Preparing', 'Ready for Pickup', 'Completed'];
 
      let timelineStatus = status;
      if (isDeliveryOrder && timelineStatus === 'Completed') {
@@ -460,8 +470,17 @@ $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
      }
 
      const showConfirm = isDeliveryOrder && status === 'Delivered';
-     $('#confirmDeliveryWrap').toggle(showConfirm);
-     $('#btnConfirmDelivery').data('order-id', order.id);
+      $('#confirmDeliveryWrap').toggle(showConfirm);
+      $('#btnConfirmDelivery').data('order-id', order.id);
+
+      // Hide delivery section entirely for pickup orders
+      $('#orderDeliverySection').toggle(isDeliveryOrder);
+
+      // Show pickup section only for pickup orders at Ready for Pickup status
+      const isReadyForPickup = !isDeliveryOrder && status === 'Ready for Pickup';
+      $('#orderPickupSection').toggle(!isDeliveryOrder);
+      $('#confirmPickupWrap').toggle(isReadyForPickup);
+      $('#btnConfirmPickup').data('order-id', order.id);
    });
 
    function confirmDelivery(orderId) {
@@ -492,6 +511,44 @@ $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
     $(document).on('click', '.btn-confirm-delivery', function () {
       const orderId = $(this).data('order-id');
       if (orderId) confirmDelivery(orderId);
+    });
+
+    function confirmPickup(orderId) {
+      // Close any open modals first so only one modal shows at a time
+      const openModals = document.querySelectorAll('.modal.show');
+      openModals.forEach(function (el) {
+        const instance = bootstrap.Modal.getInstance(el);
+        if (instance) instance.hide();
+      });
+
+      window.showPickupConfirmation(
+        'Confirm that you have picked up this order?',
+        function () {
+          $.ajax({
+            url: '../includes/actions.php',
+            type: 'POST',
+            dataType: 'json',
+            data: { form_type: 'confirm_pickup', csrf_token: CSRF_TOKEN, order_id: orderId },
+            success: function (response) {
+              if (response && response.success) {
+                if (typeof showToast === 'function') showToast(response.message || 'Order marked as completed.', 'success');
+                setTimeout(function () { window.location.reload(); }, 600);
+                return;
+              }
+              if (typeof showToast === 'function') showToast((response && response.message) ? response.message : 'Failed to confirm pickup.', 'danger');
+            },
+            error: function () {
+              if (typeof showToast === 'function') showToast('Something went wrong while confirming pickup.', 'danger');
+            }
+          });
+        },
+        { title: 'Confirm Pickup', confirmText: 'Confirm Pickup' }
+      );
+    }
+
+    $(document).on('click', '#btnConfirmPickup', function () {
+      const orderId = $(this).data('order-id');
+      if (orderId) confirmPickup(orderId);
     });
 
     // Leave Feedback
@@ -581,3 +638,56 @@ $gcashQrUrl = getSystemSetting('gcash_qr_image_url', '');
       });
     });
   </script>
+
+<div class="modal fade" id="pickupConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-sm">
+      <div class="modal-header border-0 pb-2">
+        <h5 class="modal-title fw-bold text-success">Confirm Pickup</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-3">
+        <p class="mb-0 modal-message">Confirm that you have picked up this order?</p>
+      </div>
+
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success btn-sm btn-confirm-pickup-modal">Confirm Pickup</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.showPickupConfirmation = function (message, callback, options = {}) {
+    const $modal = $('#pickupConfirmModal');
+    const $message = $modal.find('.modal-message');
+    const $title = $modal.find('.modal-title');
+    const $confirmButton = $modal.find('.btn-confirm-pickup-modal');
+
+    $message.html(message || 'Are you sure?');
+    $title.text(options.title || 'Confirm Pickup');
+    $confirmButton.text(options.confirmText || 'Confirm Pickup');
+    $modal.data('pickup-callback', callback || null);
+
+    const modal = new bootstrap.Modal($modal[0]);
+    modal.show();
+  };
+
+  $('#pickupConfirmModal .btn-confirm-pickup-modal').on('click', function () {
+    const $modal = $('#pickupConfirmModal');
+    const callback = $modal.data('pickup-callback');
+
+    const modalInstance = bootstrap.Modal.getInstance(document.getElementById('pickupConfirmModal'));
+    if (modalInstance) {
+      modalInstance.hide();
+    }
+
+    if (typeof callback === 'function') {
+      callback();
+    }
+
+    $modal.removeData('pickup-callback');
+  });
+</script>

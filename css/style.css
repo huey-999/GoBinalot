@@ -1378,6 +1378,19 @@
       display: block;
     }
 
+    .avatar-initials {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 1.35rem;
+      color: #fff;
+      background: var(--primary-color);
+      border-radius: 50%;
+    }
+
     .avatar-edit-btn {
       position: absolute;
       right: -2px;

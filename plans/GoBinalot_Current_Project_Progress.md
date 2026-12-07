@@ -2,7 +2,7 @@
 
 ## Overall Assessment
 
-The project has progressed from an early prototype to a functional mid-stage build. Core customer ordering, GCash payment submission, admin payment verification, and admin order management are now implemented end-to-end. Delivery management, notifications, reports, and security hardening remain outstanding.
+The project has progressed from an early prototype to a functional mid-stage build. Core customer ordering, GCash payment submission, admin payment verification, and admin order management are now implemented end-to-end. Customer account recovery (password reset via email) is now implemented. Delivery management, notifications, reports, and security hardening remain outstanding.
 
 In short: the ordering and payment-verification workflows are now functional, but delivery, reporting, and production hardening are still incomplete.
 
@@ -64,6 +64,7 @@ The foundation is good for a prototype and early development, but not yet a fina
 - Password hashing is used with `password_hash()` and `password_verify()`
 - Role-based redirects are implemented in `includes/actions.php`
 - Session-based user data is stored
+- Password reset and account recovery flow exists in `forgot_password.php` / `reset_password.php` with email delivery via PHPMailer (`includes/mail.php`)
 
 #### Still Missing
 - Strong server-side authorization for all protected actions
@@ -71,10 +72,9 @@ The foundation is good for a prototype and early development, but not yet a fina
 - CSRF protection
 - Secure session hardening
 - Account activation/deactivation system
-- Password reset and account recovery rules
 
 ### Conclusion
-The login system works as a basic prototype, but it is not yet fully aligned with the security requirements from the project plan.
+The login system works as a basic prototype, with password reset/account recovery now implemented via email. Strong server-side authorization and session hardening remain outstanding.
 
 ---
 
@@ -143,7 +143,7 @@ The customer ordering workflow is now functional end-to-end from cart to payment
 #### Still Missing
 - Real data dashboards (dashboard.php still has static stats)
 - Delivery assignment workflow
-- `gb/reports.php` now dynamic: real sales/feedback queries, date-range filters, stat cards (all-time totals), empty-state handling, print-ready CSS
+- `gb/reports.php` now dynamic: real sales/feedback queries, date-range filters, stat cards (all-time totals), empty-state handling, print-ready CSS. Print output: "Reports & Feedbacks" heading + date range summary at top, 4 stat boxes in one row, "Sales Report" header + table, "Customer Feedback" header + 3 rating cards in one row + rating table. Print header hidden on web via `d-none d-print-block`.
 - Audit log tracking
 - Menu or order actions tied to real business rules (some modals non-wired)
 
@@ -215,6 +215,7 @@ The delivery process is now functional for admin assignment and rider status upd
 - Customer feedback submission (`submit_feedback` handler) with `feedback_submitted` activity log
 - Feedback data surfaced on `gb/my_orders.php` (customer-side) and `gb/reports.php` (admin-side ratings/comments table)
 - Empty-state handling on reports tables when no data matches the selected range
+- Reports page print layout: print-only header ("Reports & Feedbacks" + date range) hidden on web, shown in print; stat boxes and rating cards display in one horizontal row
 
 #### Remaining
 - Read/unread tracking for notifications
@@ -308,6 +309,7 @@ The project has moved beyond a basic prototype. Customer ordering, GCash payment
 #### What is already in place
 - Project foundation (PHP + MySQL + PDO)
 - Authentication basics (register/login with password hashing)
+- Password reset / account recovery via email (`forgot_password.php`, `reset_password.php`, `includes/mail.php`)
 - Admin/customer page layout and role-based routing
 - Menu browsing and admin menu management
 - Customer cart, checkout, and saved-address flow

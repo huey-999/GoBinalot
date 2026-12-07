@@ -1,6 +1,6 @@
 <?php
 
-include 'config.php';
+include_once 'config.php';
 include_once 'auth.php';
 
 requireLogin('../login.php');
@@ -182,12 +182,12 @@ $pageTitle = $pageTitleMap[$currentPage] ?? 'GoBinalot';
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 p-2" style="width: 320px;">
           <li class="dropdown-header fw-bold d-flex justify-content-between align-items-center">
-            Recent Alerts
+            Recent Notifications
             <button type="button" id="notifMarkAllRead" class="btn btn-link btn-sm p-0 small text-muted">Mark all as read</button>
           </li>
           <li>
             <div id="notifList" class="p-1">
-              <div class="dropdown-item text-center text-muted small py-2">Loading alerts...</div>
+              <div class="dropdown-item text-center text-muted small py-2">Loading notifications...</div>
             </div>
           </li>
           <li id="notifEmpty" class="dropdown-item text-center text-muted small py-2" style="display:none;">No new alerts.</li>
@@ -204,7 +204,6 @@ $pageTitle = $pageTitleMap[$currentPage] ?? 'GoBinalot';
         </a>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2">
           <li><a class="dropdown-item small" href="profile.php"><i class="fa-regular fa-user me-2"></i>Profile</a></li>
-          <li><a class="dropdown-item small" href="settings.php"><i class="fa-solid fa-sliders me-2"></i>Settings</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item small text-danger logout-confirm" href="../logout.php"><i class="fa-solid fa-right-from-bracket me-2"></i>Logout</a></li>
         </ul>
@@ -244,6 +243,7 @@ $pageTitle = $pageTitleMap[$currentPage] ?? 'GoBinalot';
         'Order Completed': ['fa-circle-check', 'text-success'],
         'Order Cancelled': ['fa-ban', 'text-danger'],
         'Order Picked Up': ['fa-motorcycle', 'text-info'],
+        'Pickup Confirmed': ['fa-box-open', 'text-success'],
         'Out for Delivery': ['fa-motorcycle', 'text-warning'],
         'Order Delivered': ['fa-house', 'text-success'],
         'Delivery Cancelled': ['fa-ban', 'text-danger'],

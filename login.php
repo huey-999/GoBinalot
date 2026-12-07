@@ -44,7 +44,7 @@ redirectIfAuthenticated('gb/dashboard.php');
           <div class="mb-3">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <label for="loginPassword" class="form-label fw-semibold small mb-0">Password</label>
-              <a href="#" class="small text-decoration-none text-success">Forgot Password?</a>
+              <a href="forgot_password.php" class="small text-decoration-none text-success">Forgot Password?</a>
             </div>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
