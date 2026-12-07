@@ -216,7 +216,7 @@
               <td>${money(p.amount)}</td>
               <td>
                 ${receiptUrl
-                  ? '<button type="button" class="btn btn-xs btn-outline-secondary btn-view-receipt" data-payment-id="' + p.id + '" data-order-number="' + escapeHtml(p.order_number) + '" data-customer="' + escapeHtml(customer) + '" data-method="' + escapeHtml(p.method) + '" data-ref="' + escapeHtml(p.reference_number) + '" data-amount="' + p.amount + '" data-submitted="' + escapeHtml(p.created_at) + '" data-status="' + escapeHtml(p.payment_status) + '" data-receipt="' + escapeHtml(p.receipt) + '" title="View Receipt"><i class="fa-solid fa-image"></i></button>'
+                  ? '<button type="button" class="btn btn-xs btn-outline-secondary btn-view-receipt" data-payment-id="' + p.id + '" data-order-number="' + escapeHtml(p.order_number) + '" data-customer="' + escapeHtml(customer) + '" data-method="' + escapeHtml(p.method) + '" data-ref="' + escapeHtml(p.reference_number) + '" data-amount="' + p.amount + '" data-submitted="' + escapeHtml(p.verified_at || p.order_created_at || '') + '" data-status="' + escapeHtml(p.payment_status) + '" data-receipt="' + escapeHtml(p.receipt) + '" title="View Receipt"><i class="fa-solid fa-image"></i></button>'
                   : '<span class="text-muted small">—</span>'}
               </td>
               <td><span class="badge ${badgeClass}">${escapeHtml(paymentStatusText(p.payment_status))}</span></td>
@@ -261,7 +261,7 @@
     $('#receiptMethod').text($(this).data('method'));
     $('#receiptRefNo').text($(this).data('ref'));
     $('#receiptAmount').text(money($(this).data('amount')));
-    $('#receiptSubmitted').text($(this).data('submitted'));
+    $('#receiptSubmitted').text($(this).data('submitted') || '—');
     $('#receiptStatus').text(paymentStatusText($(this).data('status')));
 
     const modal = new bootstrap.Modal(document.getElementById('receiptModal'));

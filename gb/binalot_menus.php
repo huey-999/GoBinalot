@@ -259,7 +259,8 @@ $menuItems = $conn->query(
               <input type="hidden" id="selectedAddressText" value="<?= htmlspecialchars($customerAddresses[0]['address'] ?? '') ?>">
               <input type="hidden" id="selectedAddressPhone" value="<?= htmlspecialchars($customerAddresses[0]['contact_number'] ?? '') ?>">
             <?php else: ?>
-              <textarea class="form-control" rows="2" placeholder="House / unit number, street, barangay, city..." required><?= $customerAddress ?></textarea>
+              <textarea class="form-control" rows="2" id="checkoutAddressText" placeholder="House / unit number, street, barangay, city..." required><?= $customerAddress ?></textarea>
+              <input type="tel" class="form-control mt-2" id="checkoutPhone" placeholder="Contact Number (e.g. 0917 123 4567)" required />
             <?php endif; ?>
           </div>
           <input type="hidden" id="checkoutOrderType" value="1">

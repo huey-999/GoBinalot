@@ -11,6 +11,7 @@ This project is a working mid-stage build with a usable front-end, PHP backend, 
 - Session-based authentication and redirection
 - Admin/customer role-based page routing
 - Dashboard, menu, order, payment, report, and settings screens
+- Password reset / account recovery flow (forgot password → email reset link → set new password)
 - Bootstrap 5 + custom styling and JavaScript interactions
 - Menu/category/address management actions tied to PHP processing logic
 - Customer cart, checkout summary, and saved-address flow
@@ -54,6 +55,21 @@ The app is not yet production-ready (delivery management, reports, notifications
 - Admin order modal payment status badge capitalizes first letter (e.g., "Approved").
 - Rider status section hidden when no action buttons are available.
 - Admin order Actions section hidden when no status buttons/links are available.
+
+## Recent additions (account recovery)
+
+- Password reset flow: `forgot_password.php` (request reset link by email) → `reset_password.php` (set new password via validated token)
+- Email delivery via PHPMailer (`includes/mail.php`) using SMTP constants in `includes/config.php`
+- `password_resets` table (`user_id`, `token`, `expires_at`, `used_at`, `created_at`) with 1-hour token expiry and single-use revocation
+- Rate-limited reset requests (max 3 per hour) with anti-email-enumeration
+- Login page "Forgot Password?" link now points to `forgot_password.php`
+
+## Recent additions (reports)
+
+- Reports page (`gb/reports.php`): dynamic sales/feedback queries, date-range filters, stat cards, empty-state handling, print-ready CSS
+- Print-only header ("Reports & Feedbacks" + date range summary) hidden on web via `d-none d-print-block`, visible in print
+- Stat boxes and rating cards display in one horizontal row in print output
+- "Sales Report" and "Customer Feedback" headers restored to original positions before their tables
 
 ## What is working
 
@@ -116,6 +132,7 @@ The app is not yet production-ready (delivery management, reports, notifications
 - Bootstrap 5
 - Font Awesome
 - MySQL / PDO
+- PHPMailer (password reset email delivery)
 - XAMPP / Apache local environment
 
 ## Current app structure
@@ -176,7 +193,9 @@ GoBinalot/
    - `categories`
    - `menu_items`
    - `orders`
+   - `order_items`
    - `payments`
+   - `password_resets`
    - `deliveries`
    - `addresses`
 6. Start the app in a browser:

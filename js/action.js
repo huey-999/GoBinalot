@@ -812,7 +812,7 @@ if (typeof jQuery === 'undefined') {
     window.__gobinalotDebug = window.__gobinalotDebug || {};
     window.__gobinalotDebug.actionReady = true;
 
-    window.placeOrder = function (cart, addressId, paymentMethod, orderType) {
+    window.placeOrder = function (cart, addressId, paymentMethod, orderType, newAddressText, newContactNumber) {
       const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
       const deliveryFee = (typeof window.deliveryFee !== 'undefined') ? window.deliveryFee : 49;
       const delivery = orderType === 0 ? 0 : (subtotal > 500 ? 0 : deliveryFee);
@@ -830,6 +830,8 @@ if (typeof jQuery === 'undefined') {
           delivery_fee: delivery,
           total_amount: total,
           order_type: orderType,
+          new_address_text: newAddressText || '',
+          new_contact_number: newContactNumber || '',
         },
         success: function (response) {
           if (response && response.success) {

@@ -44,29 +44,37 @@ if ($range === 'custom' && isValidDate($from) && isValidDate($to)) {
 
 $salesScope = "order_status IN ('Paid','Preparing','Out for Delivery','Delivered','Completed')";
 
-// ---- Stat cards (overall, unaffected by date-range filter) ----
+// ---- Stat cards (filtered by date range) ----
 $totalSales = 0.0;
 $completedOrders = 0;
 $totalOrders = 0;
 $avgRating = null;
 try {
-    $totalSales = (float) $conn->query("SELECT COALESCE(SUM(total_amount),0) FROM orders WHERE $salesScope")->fetchColumn();
+    $stmt = $conn->prepare("SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE $salesScope AND $whereDate");
+    $stmt->execute($bind);
+    $totalSales = (float) $stmt->fetchColumn();
 } catch (\PDOException $e) {
     $totalSales = 0.0;
 }
 try {
-    $completedOrders = (int) $conn->query("SELECT COUNT(*) FROM orders WHERE order_status = 'Completed'")->fetchColumn();
+    $stmt = $conn->prepare("SELECT COUNT(*) FROM orders o WHERE o.order_status = 'Completed' AND $whereDate");
+    $stmt->execute($bind);
+    $completedOrders = (int) $stmt->fetchColumn();
 } catch (\PDOException $e) {
     $completedOrders = 0;
 }
 try {
-    $totalOrders = (int) $conn->query("SELECT COUNT(*) FROM orders")->fetchColumn();
+    $stmt = $conn->prepare("SELECT COUNT(*) FROM orders o WHERE $whereDate");
+    $stmt->execute($bind);
+    $totalOrders = (int) $stmt->fetchColumn();
 } catch (\PDOException $e) {
     $totalOrders = 0;
 }
 try {
-    $avgRow = $conn->query("SELECT AVG((food_rating + delivery_rating + service_rating) / 3) FROM feedback");
-    $avgRating = (float) $avgRow->fetchColumn();
+    $stmt = $conn->prepare("SELECT AVG((f.food_rating + f.delivery_rating + f.service_rating) / 3) FROM feedback f JOIN orders o ON o.id = f.order_id WHERE $whereDate");
+    $stmt->execute($bind);
+    $avgRow = $stmt->fetchColumn();
+    $avgRating = $avgRow !== false ? (float) $avgRow : null;
 } catch (\PDOException $e) {
     $avgRating = null;
 }
@@ -145,35 +153,73 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Disposition: attachment; filename="gobinalot_report_' . date('Ymd_His') . '.csv"');
     header('Cache-Control: no-cache');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Section', 'Date', 'Completed Orders', 'Order Count', 'Payment Total', 'Sales', 'Rating', 'Comment']);
+
+    // Report title
+    fputcsv($out, ['Reports & Feedbacks']);
+
+    // Date range summary
+    $rangeLabel = ['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'custom' => 'Custom Range'][$range] ?? 'Today';
+    $rangeText = $rangeLabel;
+    if ($range === 'custom' && !empty($from) && !empty($to)) {
+        $rangeText .= ' | From: ' . date('Y-m-d', strtotime($from)) . ' to ' . date('Y-m-d', strtotime($to));
+    }
+    fputcsv($out, ['Date Range: ' . $rangeText]);
+
+    // Stat cards
+    fputcsv($out, ['Total Sales: ' . number_format((float) $totalSales, 2)]);
+    fputcsv($out, ['Completed Orders: ' . (int) $completedOrders]);
+    fputcsv($out, ['Total Orders: ' . (int) $totalOrders]);
+    fputcsv($out, ['Avg Rating: ' . ($avgRating !== null ? number_format($avgRating, 1) . '/5' : '—')]);
+
+    // Empty separator
+    fputcsv($out, []);
+
+    // Section header: Sales Report
+    fputcsv($out, ['Sales Report']);
+
+    // Column headers for sales data
+    fputcsv($out, ['Section', 'Date', 'Completed Orders', 'Order Count', 'Payment Total', 'Sales']);
+
+    // Sales data rows
     foreach ($salesRows as $r) {
         fputcsv($out, [
             'Sales Report',
-            date('M d, Y', strtotime($r['report_date'])),
+            date('Y-m-d', strtotime($r['report_date'])),
             (int) $r['completed_orders'],
             (int) $r['order_count'],
-            reportMoney($r['payment_total']),
-            reportMoney($r['sales']),
-            '',
-            ''
+            number_format((float) $r['payment_total'], 2),
+            number_format((float) $r['sales'], 2),
         ]);
     }
-    if (!empty($salesRows)) {
-        fputcsv($out, []);
-    }
+
+    // Empty separator between sections
+    fputcsv($out, []);
+
+    // Section header: Customer Feedback
+    fputcsv($out, ['Customer Feedback']);
+
+    // Rating summary rows
+    fputcsv($out, ['5-Star Reviews: ' . ($pct5 !== null ? $pct5 . '%' : '—')]);
+    fputcsv($out, ['4-Star Reviews: ' . ($pct4 !== null ? $pct4 . '%' : '—')]);
+    fputcsv($out, ['3-Star or Below: ' . ($pct3 !== null ? $pct3 . '%' : '—')]);
+
+    // Empty separator before data rows
+    fputcsv($out, []);
+
+    // Column headers for feedback data
+    fputcsv($out, ['Section', 'Date', 'Rating', 'Comment']);
+
+    // Feedback data rows
     foreach ($feedbackRows as $fr) {
         $overall = ((float) $fr['food_rating'] + (float) $fr['delivery_rating'] + (float) $fr['service_rating']) / 3.0;
         fputcsv($out, [
             'Customer Feedback',
-            date('M d, Y', strtotime($fr['created_at'])),
-            '',
-            '',
-            '',
-            '',
+            date('Y-m-d', strtotime($fr['created_at'])),
             number_format($overall, 1),
             htmlspecialchars_decode($fr['comment'] ?? '', ENT_QUOTES)
         ]);
     }
+
     fclose($out);
     exit;
 }
@@ -203,8 +249,50 @@ include '../includes/admin_header.php';
         </div>
       </div>
 
+      <!-- Print Header Labels -->
+      <div class="print-header-section d-none d-print-block mb-3">
+        <h5 class="fw-bold text-success mb-0 print-label">Reports & Feedbacks</h5>
+        <p class="print-date-range small text-muted mb-0">
+          Date Range: <?= ucfirst(str_replace('_', ' ', $range)) ?>
+          <?= $range === 'custom' ? ' | From: ' . date('M d, Y', strtotime($from)) . ' to ' . date('M d, Y', strtotime($to)) : '' ?>
+        </p>
+      </div>
+
+      <!-- Date Range -->
+      <div class="table-card p-3 mb-3 date-range-section">
+        <form method="GET" action="reports.php" class="row g-2 align-items-end">
+          <input type="hidden" name="export" value="">
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">Date Range</label>
+            <select class="form-select form-select-sm" name="range">
+              <option value="today" <?= $range === 'today' ? 'selected' : '' ?>>Today</option>
+              <option value="week" <?= $range === 'week' ? 'selected' : '' ?>>This Week</option>
+              <option value="month" <?= $range === 'month' ? 'selected' : '' ?>>This Month</option>
+              <option value="custom" <?= $range === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+            </select>
+          </div>
+
+          <div class="col-md-3 date-range-input" id="rangeFromGroup" hidden>
+            <label class="form-label small text-muted mb-1">From</label>
+            <input type="date" class="form-control form-control-sm" name="from" value="<?= htmlspecialchars($from) ?>">
+          </div>
+
+          <div class="col-md-3 date-range-input" id="rangeToGroup" hidden>
+            <label class="form-label small text-muted mb-1">To</label>
+            <input type="date" class="form-control form-control-sm" name="to" value="<?= htmlspecialchars($to) ?>">
+          </div>
+
+          <div class="col-md-3">
+            <div class="d-flex gap-2">
+              <button class="btn btn-success btn-sm w-100">Apply</button>
+              <a class="btn btn-outline-secondary btn-sm w-100" href="reports.php">Reset</a>
+            </div>
+          </div>
+        </form>
+      </div>
+
       <!-- Stat Cards -->
-      <div class="row g-3 mb-3">
+<div class="row g-3 mb-3 print-stat-row">
         <div class="col-sm-6 col-xl-3">
           <div class="stat-card p-3">
             <span class="text-muted small fw-semibold">Total Sales</span>
@@ -232,39 +320,6 @@ include '../includes/admin_header.php';
             <h4 class="fw-bold text-dark mt-1 mb-0"><?= $avgRating !== null ? number_format($avgRating, 1) . '/5' : '—' ?></h4>
           </div>
         </div>
-      </div>
-
-      <!-- Date Range -->
-      <div class="table-card p-3 mb-3">
-        <form method="GET" action="reports.php" class="row g-2 align-items-end">
-          <input type="hidden" name="export" value="">
-          <div class="col-md-3">
-            <label class="form-label small text-muted mb-1">Date Range</label>
-            <select class="form-select form-select-sm" name="range">
-              <option value="today" <?= $range === 'today' ? 'selected' : '' ?>>Today</option>
-              <option value="week" <?= $range === 'week' ? 'selected' : '' ?>>This Week</option>
-              <option value="month" <?= $range === 'month' ? 'selected' : '' ?>>This Month</option>
-              <option value="custom" <?= $range === 'custom' ? 'selected' : '' ?>>Custom Range</option>
-            </select>
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label small text-muted mb-1">From</label>
-            <input type="date" class="form-control form-control-sm" name="from" value="<?= htmlspecialchars($from) ?>">
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label small text-muted mb-1">To</label>
-            <input type="date" class="form-control form-control-sm" name="to" value="<?= htmlspecialchars($to) ?>">
-          </div>
-
-          <div class="col-md-3">
-            <div class="d-flex gap-2">
-              <button class="btn btn-success btn-sm w-100">Apply</button>
-              <a class="btn btn-outline-secondary btn-sm w-100" href="reports.php">Reset</a>
-            </div>
-          </div>
-        </form>
       </div>
 
       <!-- Sales Report -->
@@ -316,7 +371,7 @@ include '../includes/admin_header.php';
           <h5 class="fw-bold text-success mb-0">Customer Feedback</h5>
         </div>
         <?php if (!empty($feedbackRows)) : ?>
-          <div class="row g-3 mb-3">
+          <div class="row g-3 mb-3 print-rating-row">
             <div class="col-md-4">
               <div class="border rounded p-3 h-100">
                 <div class="small text-muted">5-Star Reviews</div>
@@ -384,37 +439,105 @@ include '../includes/admin_header.php';
 
 <style>
   @media print {
-    @page { size: A4; margin: 15mm 15mm 20mm 15mm; }
+    @page { size: A4; margin: 12mm 12mm 14mm 12mm; }
 
     body { background: #fff !important; }
 
-    /* Hide non-printable UI controls */
+    /* Hide all UI chrome for a clean data-only printout */
+    .topbar,
     #sidebar,
-    .page-header .d-flex.gap-2,
-    .table-card.p-3.mb-3 > form,
+    .page-header,
+    .dashboard-heading,
     .btn, .btn-close,
     .dt-container,
     .dataTables_wrapper,
     .datatable-table_wrapper,
     .modal { display: none !important; }
 
-    /* Format tables for print */
+    /* Hide date range filter section (rendered as text summary instead) */
+    .date-range-section { display: none !important; }
+
+    /* Print-only header labels */
+    .print-header-section { margin-bottom: 10mm !important; page-break-inside: avoid !important; }
+    .print-label {
+      font-size: 12pt !important;
+      font-weight: 700 !important;
+      color: #000 !important;
+      margin-bottom: 4px !important;
+      display: block !important;
+    }
+    .print-date-range {
+      font-size: 10pt !important;
+      color: #333 !important;
+      margin-bottom: 6px !important;
+      display: block !important;
+    }
+
+    /* Show stat cards */
+    .stat-card {
+      display: block !important;
+    }
+
+    /* Force stat cards and rating cards into one row each */
+    .print-stat-row,
+    .print-rating-row {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      gap: 8px !important;
+      margin-bottom: 10px !important;
+    }
+    .print-stat-row > [class*="col"],
+    .print-rating-row > [class*="col"] {
+      flex: 1 1 0 !important;
+      width: auto !important;
+      max-width: none !important;
+      display: block !important;
+    }
+    .print-stat-row .stat-card,
+    .print-rating-row .border {
+      border: 1px solid #000 !important;
+      border-radius: 0 !important;
+      background: #fff !important;
+      box-shadow: none !important;
+      padding: 6px !important;
+    }
+    .print-stat-row .text-muted,
+    .print-rating-row .text-muted {
+      color: #333 !important;
+    }
+    .print-stat-row h4,
+    .print-rating-row .fw-bold {
+      color: #000 !important;
+      font-size: 10pt !important;
+    }
+
+    /* Section titles (Sales Report, Customer Feedback) */
+    .fw-bold.text-success.mb-0 {
+      font-size: 12pt !important;
+      font-weight: 700 !important;
+      color: #000 !important;
+      margin-bottom: 6px !important;
+    }
+
+    /* Format tables for print - simple clean borders */
     table { border-collapse: collapse !important; width: 100% !important; }
-    th, td { border: 1px solid #999 !important; color: #000 !important; padding: 5px 7px; font-size: 11px; }
-    th { background: #f2f2f2 !important; }
+    th, td { border: 1px solid #000 !important; color: #000 !important; padding: 4px 6px !important; font-size: 10pt !important; }
+    th { background: #f0f0f0 !important; font-weight: 700 !important; }
     tr { page-break-inside: avoid !important; }
     thead { display: table-header-group !important; }
 
-    /* Cards */
-    .table-card, .stat-card { 
-      border: 1px solid #ddd !important; 
-      box-shadow: none !important; 
-      background: #fff !important;
+    /* Simplify table cards to plain containers */
+    .table-card {
+      border: none !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      padding: 0 !important;
+      margin: 0 !important;
       page-break-inside: avoid !important;
     }
 
     /* Ensure empty state messages print */
-    .table-responsive { overflow: visible !important; }
+    .table-responsive { overflow: visible !important; margin-bottom: 14mm !important; }
     .table-responsive > .text-center.text-muted.py-3 {
       visibility: visible !important;
       display: block !important;
@@ -451,4 +574,33 @@ include '../includes/admin_header.php';
       }
     });
   });
+
+  // Show From/To date inputs only when Custom Range is selected
+  (function () {
+    var rangeSelect = document.querySelector('select[name="range"]');
+    var fromGroup = document.getElementById('rangeFromGroup');
+    var toGroup = document.getElementById('rangeToGroup');
+    var fromInput = document.querySelector('input[name="from"]');
+    var toInput = document.querySelector('input[name="to"]');
+
+    if (!rangeSelect || !fromGroup || !toGroup) return;
+
+    function toggleDateInputs() {
+      var isCustom = rangeSelect.value === 'custom';
+      if (isCustom) {
+        fromGroup.removeAttribute('hidden');
+        toGroup.removeAttribute('hidden');
+        if (fromInput) fromInput.removeAttribute('disabled');
+        if (toInput) toInput.removeAttribute('disabled');
+      } else {
+        fromGroup.setAttribute('hidden', '');
+        toGroup.setAttribute('hidden', '');
+        if (fromInput) fromInput.setAttribute('disabled', '');
+        if (toInput) toInput.setAttribute('disabled', '');
+      }
+    }
+
+    rangeSelect.addEventListener('change', toggleDateInputs);
+    toggleDateInputs();
+  })();
 </script>

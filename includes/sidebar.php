@@ -18,6 +18,7 @@
         'title' => 'System',
         'items' => [
           ['label' => 'Reports', 'icon' => 'fa-solid fa-chart-simple', 'url' => 'reports.php', 'dataPage' => 'reports.php'],
+          ['label' => 'Settings', 'icon' => 'fa-solid fa-sliders', 'url' => 'settings.php', 'dataPage' => 'settings.php'],
           ['label' => 'View Website', 'icon' => 'fa-solid fa-globe', 'url' => '../index.php', 'dataPage' => '', 'target' => '_blank'],
         ]
       ]

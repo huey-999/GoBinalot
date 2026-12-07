@@ -5,7 +5,7 @@ try {
   $stmt = $conn->prepare("
     SELECT o.id, o.order_number, o.subtotal, o.delivery_fee, o.total_amount, o.order_status, o.created_at, o.order_type,
            u.first_name, u.last_name, u.email,
-           a.contact_number, a.address,
+           COALESCE(a.contact_number, u.phone) AS contact_number, a.address,
              d.dispatched_at AS delivery_dispatched_at, d.eta AS delivery_eta,
              d.delivered_at AS delivery_delivered_at,
              r.first_name AS rider_first_name, r.last_name AS rider_last_name,
@@ -194,14 +194,16 @@ try {
           <div class="small text-muted mb-2">Order Actions</div>
           <div class="d-flex gap-2 flex-wrap" id="orderActionsGroup">
             <button type="button" class="btn btn-sm btn-primary" id="btnStartPreparing" style="display:none;">Start Preparing</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btnMarkReadyForPickup" style="display:none;">Mark Ready for Pickup</button>
             <button type="button" class="btn btn-sm btn-success" id="btnMarkCompleted" style="display:none;">Mark Completed</button>
+            <button type="button" class="btn btn-sm btn-success" id="btnConfirmPickup" style="display:none;">Confirm Pickup</button>
             <a class="btn btn-sm btn-primary" id="linkAssignRider" href="deliveries.php" style="display:none;">Assign Rider</a>
             <button type="button" class="btn btn-sm btn-outline-danger" id="btnCancelOrder" style="display:none;">Cancel Order</button>
           </div>
           <div class="small text-muted mt-2" id="orderActionHelp"></div>
         </div>
 
-        <div class="mt-3 border rounded p-3">
+        <div class="mt-3 border rounded p-3" id="orderDeliverySection">
           <div class="small text-muted mb-2">Delivery</div>
           <div class="d-flex justify-content-between small mb-1"><span>Rider</span><span id="orderRider">—</span></div>
           <div class="d-flex justify-content-between small mb-1"><span>Dispatched</span><span id="orderDispatchTime">—</span></div>
@@ -268,6 +270,7 @@ try {
 
 <script>
   $(document).ready(function () {
+    const CSRF_TOKEN = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
     function escapeHtml(text) {
     return String(text)
       .replace(/&/g, '&amp;')
@@ -293,6 +296,7 @@ try {
   'Preparing': 'bg-warning text-dark',
   'Assigned': 'bg-primary',
   'Picked Up': 'bg-info text-dark',
+  'Ready for Pickup': 'bg-info text-dark',
   'Out for Delivery': 'bg-warning text-dark',
   'Delivered': 'bg-success',
   'Completed': 'bg-success',
@@ -364,11 +368,13 @@ try {
     const orderStatusNorm = String(orderStatus || '').trim();
     let showStartPreparing = false;
     let showMarkCompleted = false;
+    let showMarkReadyForPickup = false;
     let showAssignRider = false;
     let showCancelOrder = false;
 
     $('#btnStartPreparing').hide();
     $('#btnMarkCompleted').hide();
+    $('#btnMarkReadyForPickup').hide();
     $('#linkAssignRider').hide();
     $('#btnCancelOrder').hide();
     $('#orderActionHelp').text('');
@@ -383,7 +389,13 @@ try {
         showAssignRider = true;
         $('#orderActionHelp').text('Assign a rider on the Delivery page to continue.');
       } else {
-        $('#btnMarkCompleted').show();
+        $('#btnMarkReadyForPickup').show();
+        showMarkReadyForPickup = true;
+      }
+    }
+    if (orderStatusNorm.toLowerCase() === 'ready for pickup') {
+      if (!isDeliveryOrder) {
+        $('#btnConfirmPickup').show();
         showMarkCompleted = true;
       }
     }
@@ -395,13 +407,16 @@ try {
       $('#orderActionHelp').text('Delivery progress is managed by the assigned rider.');
     }
 
-    const hasAnyOrderAction = showStartPreparing || showMarkCompleted || showAssignRider || showCancelOrder;
+    const hasAnyOrderAction = showStartPreparing || showMarkCompleted || showMarkReadyForPickup || showAssignRider || showCancelOrder;
     $('#orderActionsSection').toggle(hasAnyOrderAction);
 
 $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(order.delivery_dispatched_at).slice(0, 16).replace('T', ' ') : '—');
     $modal.find('#orderEta').text(order.delivery_eta ? String(order.delivery_eta).slice(0, 16).replace('T', ' ') : '—');
     $modal.find('#orderRider').text(order.rider_first_name ? ((order.rider_first_name || '') + ' ' + (order.rider_last_name || '')).trim() : 'Unassigned');
     $modal.find('#orderDeliveryDate').text(order.delivery_delivered_at ? String(order.delivery_delivered_at).slice(0, 16).replace('T', ' ') : '—');
+
+    // Hide delivery section entirely for pickup orders
+    $('#orderDeliverySection').toggle(isDeliveryOrder);
 
     // Ordered Items
     const $itemsBody = $modal.find('.items-table-body');
@@ -435,7 +450,7 @@ $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(ord
     // Progress Timeline (unified with customer view)
     const statusOrder = isDeliveryOrder
       ? ['Pending', 'Paid', 'Preparing', 'Assigned', 'Picked Up', 'Out for Delivery', 'Delivered']
-      : ['Pending', 'Paid', 'Preparing', 'Completed'];
+      : ['Pending', 'Paid', 'Preparing', 'Ready for Pickup', 'Completed'];
 
     let timelineStatus = orderStatus;
     if (isDeliveryOrder && timelineStatus === 'Completed') {
@@ -585,6 +600,7 @@ $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(ord
       dataType: 'json',
       data: {
         form_type: 'verify_payment',
+        csrf_token: CSRF_TOKEN,
         payment_id: paymentId,
         payment_status: 'approved',
         remarks: remarks,
@@ -630,6 +646,7 @@ $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(ord
       dataType: 'json',
       data: {
         form_type: 'verify_payment',
+        csrf_token: CSRF_TOKEN,
         payment_id: paymentId,
         payment_status: 'rejected',
         remarks: remarks,
@@ -685,10 +702,22 @@ $modal.find('#orderDispatchTime').text(order.delivery_dispatched_at ? String(ord
     updateOrderStatus(order.id, 'Preparing', 'Started preparing');
   });
 
+  $(document).on('click', '#btnMarkReadyForPickup', function () {
+    const order = currentViewOrder;
+    if (!order) return;
+    updateOrderStatus(order.id, 'Ready for Pickup', 'Marked ready for pickup');
+  });
+
   $(document).on('click', '#btnMarkCompleted', function () {
     const order = currentViewOrder;
     if (!order) return;
     updateOrderStatus(order.id, 'Completed', 'Order completed');
+  });
+
+  $(document).on('click', '#btnConfirmPickup', function () {
+    const order = currentViewOrder;
+    if (!order) return;
+    updateOrderStatus(order.id, 'Completed', 'Confirmed pickup');
   });
 
   $(document).on('click', '#btnCancelOrder', function () {

@@ -1,6 +1,6 @@
 <?php
 
-include 'config.php';
+include_once 'config.php';
 
 // Maintenance mode check (non-admin users blocked)
 if (getSystemSetting('maintenance_mode', '0') === '1') {

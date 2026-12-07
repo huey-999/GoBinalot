@@ -197,6 +197,125 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'login') {
     }
 }
 
+// Forgot Password - request reset link
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'forgot_password') {
+    $email = trim($_POST['forgotEmail'] ?? '');
+
+    include_once __DIR__ . '/mail.php';
+
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        setToast('danger', 'Please enter a valid email address.');
+        header('Location: ../forgot_password.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("SELECT id, first_name, last_name, email FROM users WHERE email = :email AND is_active = 1 AND deleted_at IS NULL");
+        $stmt->execute([':email' => $email]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        // Always show success message to prevent email enumeration
+        if ($user) {
+            // Rate limit: max 3 requests per hour
+            $rateStmt = $conn->prepare("SELECT COUNT(*) FROM password_resets WHERE user_id = :uid AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+            $rateStmt->execute([':uid' => $user['id']]);
+            $recentCount = (int) $rateStmt->fetchColumn();
+
+            if ($recentCount < 3) {
+                // Invalidate existing unused tokens
+                $conn->prepare("UPDATE password_resets SET used_at = NOW() WHERE user_id = :uid AND used_at IS NULL")
+                    ->execute([':uid' => $user['id']]);
+
+                $token = bin2hex(random_bytes(32));
+                $insertStmt = $conn->prepare("INSERT INTO password_resets (user_id, token, expires_at, created_at) VALUES (:uid, :token, DATE_ADD(NOW(), INTERVAL 1 HOUR), NOW())");
+                $insertStmt->execute([':uid' => $user['id'], ':token' => $token]);
+
+                $fullName = trim($user['first_name'] . ' ' . $user['last_name']);
+                sendResetEmail($user['email'], $fullName, $token);
+                logActivity($conn, $user['id'], 'password_reset_requested', 'user', $user['id']);
+            }
+        }
+
+        setToast('success', 'If that email is registered, a password reset link has been sent.');
+        header('Location: ../login.php');
+        exit;
+    } catch (\PDOException $e) {
+        setToast('danger', 'Unable to process password reset right now.');
+        header('Location: ../forgot_password.php');
+        exit;
+    }
+}
+
+// Reset Password - apply new password
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'reset_password') {
+    $token = trim($_POST['reset_token'] ?? '');
+    $newPassword = $_POST['newPassword'] ?? '';
+    $confirmPassword = $_POST['confirmNewPassword'] ?? '';
+
+    if ($token === '') {
+        setToast('danger', 'Invalid reset token.');
+        header('Location: ../login.php');
+        exit;
+    }
+
+    if (strlen($newPassword) < 6) {
+        setToast('danger', 'Password must be at least 6 characters long.');
+        header('Location: ../reset_password.php?token=' . urlencode($token));
+        exit;
+    }
+
+    if ($newPassword !== $confirmPassword) {
+        setToast('danger', 'Passwords do not match.');
+        header('Location: ../reset_password.php?token=' . urlencode($token));
+        exit;
+    }
+
+    try {
+        // Validate token
+        $stmt = $conn->prepare("SELECT pr.id AS reset_id, pr.user_id FROM password_resets pr JOIN users u ON u.id = pr.user_id WHERE pr.token = :token AND pr.used_at IS NULL AND pr.expires_at > NOW() AND u.is_active = 1 AND u.deleted_at IS NULL");
+        $stmt->execute([':token' => $token]);
+        $reset = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$reset) {
+            setToast('danger', 'This reset link has expired or is invalid. Please request a new one.');
+            header('Location: ../login.php');
+            exit;
+        }
+
+        $conn->beginTransaction();
+
+        // Update password
+        $updateStmt = $conn->prepare("UPDATE users SET password = :password WHERE id = :id");
+        $updateStmt->execute([
+            ':password' => password_hash($newPassword, PASSWORD_DEFAULT),
+            ':id' => $reset['user_id'],
+        ]);
+
+        // Mark this token as used
+        $conn->prepare("UPDATE password_resets SET used_at = NOW() WHERE id = :id")
+            ->execute([':id' => $reset['reset_id']]);
+
+        // Revoke all other unused tokens for this user
+        $conn->prepare("UPDATE password_resets SET used_at = NOW() WHERE user_id = :uid AND used_at IS NULL AND id != :id")
+            ->execute([':uid' => $reset['user_id'], ':id' => $reset['reset_id']]);
+
+        $conn->commit();
+
+        logActivity($conn, $reset['user_id'], 'password_reset_completed', 'user', $reset['user_id']);
+
+        setToast('success', 'Password reset successful. Please log in with your new password.');
+        header('Location: ../login.php');
+        exit;
+    } catch (\PDOException $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        setToast('danger', 'Unable to reset password right now.');
+        header('Location: ../login.php');
+        exit;
+    }
+}
+
 // Add Category
 if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_category') {
 
@@ -408,14 +527,16 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_profile') {
     $id = $_POST['id'] ?? '';
     $firstName = trim($_POST['firstName'] ?? '');
     $lastName = trim($_POST['lastName'] ?? '');
+    $phone = trim($_POST['phone'] ?? '');
 
     try {
 
-        $query = "UPDATE users SET first_name = :first_name, last_name = :last_name WHERE id = :id";
+        $query = "UPDATE users SET first_name = :first_name, last_name = :last_name, phone = :phone WHERE id = :id";
         $statement = $conn->prepare($query);
         $data = [
             ':first_name' => $firstName,
             ':last_name' => $lastName,
+            ':phone' => $phone,
             ':id' => $id,
         ];
 
@@ -428,6 +549,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_profile') {
             ];
             $_SESSION['user_data']['first_name'] = $firstName;
             $_SESSION['user_data']['last_name'] = $lastName;
+            $_SESSION['user_data']['phone'] = $phone;
             logActivity($conn, $id, 'profile_updated', 'user', $id);
             header("Location: ../gb/profile.php");
             exit;
@@ -878,7 +1000,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_addresses') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid address request.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
 
     } catch (\PDOException $e) {
@@ -889,7 +1011,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_addresses') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while loading addresses.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 }
@@ -923,7 +1045,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Address and contact number are required.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 
@@ -963,7 +1085,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_address') {
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Address added successfully!'];
             logActivity($conn, $userId, 'address_added', 'address', $conn->lastInsertId());
-            header("Location: ../gb/settings.php");
+            header("Location: ../gb/profile.php");
             exit;
         }
 
@@ -974,7 +1096,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Failed to add address.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
 
     } catch (\PDOException $e) {
@@ -985,7 +1107,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'add_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while saving the address.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 }
@@ -1003,7 +1125,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid address data.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 
@@ -1020,7 +1142,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Address and contact number are required.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 
@@ -1066,7 +1188,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_address') {
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Address updated successfully!'];
             logActivity($conn, $userId, 'address_updated', 'address', $addressId);
-            header("Location: ../gb/settings.php");
+            header("Location: ../gb/profile.php");
             exit;
         }
 
@@ -1077,7 +1199,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Failed to update address.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
 
     } catch (\PDOException $e) {
@@ -1088,7 +1210,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'edit_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while updating the address.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 }
@@ -1106,7 +1228,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'delete_address') {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid address data.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 
@@ -1141,7 +1263,7 @@ if ($result) {
 
             $_SESSION['toast'] = ['type' => 'success', 'message' => 'Address deleted successfully!'];
             logActivity($conn, $userId, 'address_deleted', 'address', $addressId);
-            header("Location: ../gb/settings.php");
+            header("Location: ../gb/profile.php");
             exit;
         }
 
@@ -1152,7 +1274,7 @@ if ($result) {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Failed to delete address.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
 
     } catch (\PDOException $e) {
@@ -1163,7 +1285,7 @@ if ($result) {
         }
 
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while deleting the address.'];
-        header("Location: ../gb/settings.php");
+        header("Location: ../gb/profile.php");
         exit;
     }
 }
@@ -1186,6 +1308,8 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'place_order') {
 
     $itemsJson = $_POST['items'] ?? '[]';
     $addressId = isset($_POST['address_id']) ? (int) $_POST['address_id'] : 0;
+    $newAddressText = trim($_POST['new_address_text'] ?? '');
+    $newContactNumber = trim($_POST['new_contact_number'] ?? '');
     $subtotal = isset($_POST['subtotal']) ? (float) $_POST['subtotal'] : 0;
     $deliveryFee = isset($_POST['delivery_fee']) ? (float) $_POST['delivery_fee'] : 0;
     $totalAmount = isset($_POST['total_amount']) ? (float) $_POST['total_amount'] : 0;
@@ -1210,14 +1334,30 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'place_order') {
         }
 
         if ($orderType === 1 && !$addressId) {
-            if ($isAjax) {
-                header('Content-Type: application/json');
-                echo json_encode(['success' => false, 'message' => 'Delivery address is required.']);
+            if (!empty($newAddressText) && !empty($newContactNumber)) {
+                // Save the newly entered address as default for customers with no saved addresses
+                $conn->prepare("UPDATE addresses SET is_default = 0 WHERE user_id = :user_id")
+                    ->execute([':user_id' => $userId]);
+                $addrInsert = $conn->prepare("INSERT INTO addresses (user_id, type, address, contact_number, is_default)
+                                              VALUES (:user_id, :type, :address, :contact_number, 1)");
+                $addrInsert->execute([
+                    ':user_id' => $userId,
+                    ':type' => 'Home',
+                    ':address' => $newAddressText,
+                    ':contact_number' => $newContactNumber,
+                ]);
+                $addressId = (int) $conn->lastInsertId();
+                logActivity($conn, $userId, 'address_added', 'address', $addressId);
+            } else {
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['success' => false, 'message' => 'Delivery address is required.']);
+                    exit;
+                }
+                $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please select a delivery address.'];
+                header("Location: ../gb/binalot_menus.php");
                 exit;
             }
-            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please select a delivery address.'];
-            header("Location: ../gb/binalot_menus.php");
-            exit;
         }
 
         if ($orderType === 1) {
@@ -1386,6 +1526,30 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_order_status')
             exit;
         }
 
+        // Pickup order status restrictions
+        if ((int) ($row['order_type'] ?? 0) === 0) {
+            if ($newStatus === 'Completed' && $row['order_status'] !== 'Ready for Pickup') {
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['success' => false, 'message' => 'Pickup orders must be marked Ready for Pickup before they can be completed.']);
+                    exit;
+                }
+                $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Mark the order Ready for Pickup first before completing.'];
+                header("Location: ../gb/orders.php");
+                exit;
+            }
+            if ($newStatus === 'Ready for Pickup' && $row['order_status'] !== 'Preparing') {
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['success' => false, 'message' => 'Only Preparing pickup orders can be marked Ready for Pickup.']);
+                    exit;
+                }
+                $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Only Preparing pickup orders can be marked Ready for Pickup.'];
+                header("Location: ../gb/orders.php");
+                exit;
+            }
+        }
+
         ensureDeliveryTables($conn);
         $conn->beginTransaction();
 
@@ -1417,6 +1581,8 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_order_status')
         if ($notifCustomerUserId) {
             if ($newStatus === 'Preparing') {
                 createNotification($conn, $notifCustomerUserId, $orderId, 'Order Being Prepared', 'Your order ' . $notifOrderNumber . ' is now being prepared.');
+            } elseif ($newStatus === 'Ready for Pickup') {
+                createNotification($conn, $notifCustomerUserId, $orderId, 'Ready for Pickup', 'Your order ' . $notifOrderNumber . ' is ready for pickup.');
             } elseif ($newStatus === 'Completed') {
                 createNotification($conn, $notifCustomerUserId, $orderId, 'Order Completed', 'Your order ' . $notifOrderNumber . ' has been completed.');
             } elseif ($newStatus === 'Cancelled') {
@@ -1428,6 +1594,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_order_status')
         // Activity log: order status change (admin actor)
         $orderActionMap = [
             'Preparing' => 'order_preparing',
+            'Ready for Pickup' => 'order_ready_for_pickup',
             'Completed' => 'order_completed',
             'Cancelled' => 'order_cancelled',
         ];
@@ -1455,6 +1622,120 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'update_order_status')
         }
         $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while updating the order status.'];
         header("Location: ../gb/orders.php");
+        exit;
+    }
+}
+
+// Confirm Pickup (customer confirms pickup -> order becomes Completed)
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'confirm_pickup') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    $userId = getCurrentUserId();
+    requireCsrf($isAjax, '../gb/my_orders.php');
+
+    if (!$userId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'User not logged in.'], 401);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Please log in.'];
+        header('Location: ../login.php');
+        exit;
+    }
+
+    $orderId = isset($_POST['order_id']) ? (int) $_POST['order_id'] : 0;
+
+    if (!$orderId) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Invalid order.'], 400);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Invalid order.'];
+        header('Location: ../gb/my_orders.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("SELECT id, order_type, order_status, user_id FROM orders WHERE id = :id AND user_id = :user_id");
+        $stmt->execute([':id' => $orderId, ':user_id' => $userId]);
+        $order = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$order) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Order not found.'], 404);
+                exit;
+            }
+            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Order not found.'];
+            header('Location: ../gb/my_orders.php');
+            exit;
+        }
+
+        if ((int) ($order['order_type'] ?? 0) !== 0) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Only pickup orders can be confirmed as picked up.'], 400);
+                exit;
+            }
+            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Only pickup orders can be confirmed as picked up.'];
+            header('Location: ../gb/my_orders.php');
+            exit;
+        }
+
+        if ($order['order_status'] !== 'Ready for Pickup') {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Order is not ready for pickup.'], 400);
+                exit;
+            }
+            $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Order is not ready for pickup.'];
+            header('Location: ../gb/my_orders.php');
+            exit;
+        }
+
+        $conn->beginTransaction();
+
+        $upd = $conn->prepare("UPDATE orders SET order_status = 'Completed' WHERE id = :id");
+        $upd->execute([':id' => $orderId]);
+
+        $hist = $conn->prepare("INSERT INTO order_status_history (order_id, old_status, new_status, changed_by, remarks, created_at) VALUES (:order_id, :old_status, :new_status, :changed_by, :remarks, NOW())");
+        $hist->execute([
+            ':order_id' => $orderId,
+            ':old_status' => $order['order_status'],
+            ':new_status' => 'Completed',
+            ':changed_by' => $userId,
+            ':remarks' => 'Customer confirmed pickup',
+        ]);
+
+        $conn->commit();
+
+        // Notification
+        $notifOrderNumber = 'GB-' . str_pad((string) $orderId, 6, '0', STR_PAD_LEFT);
+        createNotification($conn, $userId, $orderId, 'Order Completed', 'Your order ' . $notifOrderNumber . ' has been completed.');
+        $adminStmt = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+        while ($admin = $adminStmt->fetch(PDO::FETCH_ASSOC)) {
+            createNotification($conn, $admin['id'], $orderId, 'Pickup Confirmed', 'Customer confirmed pickup for order ' . $notifOrderNumber . '.');
+        }
+
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => true, 'message' => 'Order marked as completed.']);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'success', 'message' => 'Order marked as completed.'];
+        header("Location: ../gb/my_orders.php");
+        exit;
+
+    } catch (\PDOException $e) {
+        if ($conn->inTransaction()) { $conn->rollBack(); }
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Something went wrong while confirming pickup.'], 500);
+            exit;
+        }
+        $_SESSION['toast'] = ['type' => 'danger', 'message' => 'Something went wrong while confirming pickup.'];
+        header("Location: ../gb/my_orders.php");
         exit;
     }
 }
@@ -1707,7 +1988,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_orders') {
 
     try {
         $sql = "SELECT o.id, o.order_number, o.user_id, u.first_name, u.last_name, u.email,
-                       o.address_id, a.address, a.contact_number,
+                       o.address_id, a.address, COALESCE(a.contact_number, u.phone) AS contact_number,
                        o.subtotal, o.delivery_fee, o.total_amount,
                        o.order_status, o.created_at,
                        GROUP_CONCAT(CONCAT(oi.quantity, 'x ', oi.item_name) SEPARATOR ', ') as items_summary
@@ -2908,7 +3189,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_deliveries') {
         $sql = "SELECT d.id, d.order_id, d.delivery_person, d.delivery_status, d.dispatched_at, d.picked_up_at,
                        d.out_for_delivery_at, d.delivered_at, d.eta, d.failure_reason, d.notes, d.created_at,
                        o.order_number, o.order_type, o.order_status, o.total_amount, o.address_id,
-                        u.first_name AS customer_first_name, u.last_name AS customer_last_name, a.contact_number AS customer_phone,
+                        u.first_name AS customer_first_name, u.last_name AS customer_last_name, COALESCE(a.contact_number, u.phone) AS customer_phone,
                        r.first_name AS rider_first_name, r.last_name AS rider_last_name, r.phone AS rider_phone,
                        a.address AS delivery_address
                 FROM deliveries d
@@ -2966,7 +3247,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'get_delivery') {
     try {
         ensureDeliveryTables($conn);
         $sql = "SELECT d.*, o.order_number, o.order_type, o.order_status, o.total_amount, o.subtotal, o.delivery_fee,
-                        u.first_name AS customer_first_name, u.last_name AS customer_last_name, a.contact_number AS customer_phone,
+                        u.first_name AS customer_first_name, u.last_name AS customer_last_name, COALESCE(a.contact_number, u.phone) AS customer_phone,
                        r.first_name AS rider_first_name, r.last_name AS rider_last_name, r.phone AS rider_phone,
                        a.address AS delivery_address
                 FROM deliveries d
