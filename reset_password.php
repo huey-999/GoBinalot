@@ -70,33 +70,41 @@ include 'includes/header.php';
           <p class="text-muted small mb-0">Choose a new password for your account.</p>
         </div>
 
+        <!-- Alert Notification Box -->
+        <div id="resetAlert" class="alert alert-danger d-none py-2 small" role="alert">
+          Please fix the errors below before submitting.
+        </div>
+
         <!-- Reset Password Form -->
-        <form action="includes/actions.php" method="post" id="resetForm" class="needs-validation">
+        <form action="includes/actions.php" method="post" id="resetForm" class="needs-validation" novalidate>
           <input type="hidden" name="form_type" value="reset_password">
           <input type="hidden" name="reset_token" value="<?= htmlspecialchars($token) ?>">
 
           <!-- New Password -->
           <div class="mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="newPassword" class="form-label fw-semibold small mb-0">New Password</label>
-            </div>
+            <label for="newPassword" class="form-label fw-semibold small">New Password</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
-              <input type="password" class="form-control" id="newPassword" name="newPassword" placeholder="••••••••" required>
+              <input type="password" class="form-control" id="newPassword" name="newPassword" placeholder="At least 8 characters" minlength="8" required>
+              <button class="btn btn-outline-secondary" type="button" id="toggleNewPasswordBtn">
+                <i class="fa-solid fa-eye" id="toggleNewPasswordIcon"></i>
+              </button>
             </div>
-            <div class="invalid-feedback">Please enter your new password.</div>
+            <div class="invalid-feedback">Password must be at least 8 characters long.</div>
+            <div id="resetPasswordStrength" class="password-strength-bar bg-secondary-subtle"></div>
           </div>
 
           <!-- Confirm New Password -->
           <div class="mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="confirmNewPassword" class="form-label fw-semibold small mb-0">Confirm New Password</label>
-            </div>
+            <label for="confirmNewPassword" class="form-label fw-semibold small">Confirm New Password</label>
             <div class="input-group">
-              <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
-              <input type="password" class="form-control" id="confirmNewPassword" name="confirmNewPassword" placeholder="••••••••" required>
+              <span class="input-group-text"><i class="fa-solid fa-shield-halved"></i></span>
+              <input type="password" class="form-control" id="confirmNewPassword" name="confirmNewPassword" placeholder="Re-enter password" required>
+              <button class="btn btn-outline-secondary" type="button" id="toggleConfirmNewPasswordBtn">
+                <i class="fa-solid fa-eye" id="toggleConfirmNewPasswordIcon"></i>
+              </button>
             </div>
-            <div class="invalid-feedback">Please confirm your new password.</div>
+            <div class="invalid-feedback" id="confirmNewPasswordFeedback">Please confirm your new password.</div>
           </div>
 
           <!-- Submit Button -->

@@ -65,13 +65,13 @@ The foundation is good for a prototype and early development, but not yet a fina
 - Role-based redirects are implemented in `includes/actions.php`
 - Session-based user data is stored
 - Password reset and account recovery flow exists in `forgot_password.php` / `reset_password.php` with email delivery via PHPMailer (`includes/mail.php`)
+- Account verification flow exists: registration sets `users.is_active = 0` and sends a 6-digit code to the user's email; unverified users who log in with a correct password are redirected to `verify_code.php`; `verify_account.php` still resolves legacy token links. Auto-resend skips re-sending when an unexpired code already exists. `account_verifications` table tracks codes with 24-hour expiry.
 
 #### Still Missing
 - Strong server-side authorization for all protected actions
 - Delivery staff role implementation beyond basic routing
 - CSRF protection
 - Secure session hardening
-- Account activation/deactivation system
 
 ### Conclusion
 The login system works as a basic prototype, with password reset/account recovery now implemented via email. Strong server-side authorization and session hardening remain outstanding.

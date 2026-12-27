@@ -191,46 +191,55 @@ document.addEventListener('DOMContentLoaded', function () {
   /* ==========================================================================
      2. INTERACTIVE MENU FILTERING SYSTEM
      ========================================================================== */
-  const menuTabs = document.querySelectorAll('#menu-tabs .nav-link');
-  const menuItems = document.querySelectorAll('.menu-item-card');
-  const emptyState = document.getElementById('menu-empty-state');
+   const menuTabs = document.querySelectorAll('#menu-tabs .nav-link');
+   const menuItems = document.querySelectorAll('.menu-item-card');
+   const emptyState = document.getElementById('menu-empty-state');
 
-  if (menuTabs.length && menuItems.length) {
-    function updateMenuEmptyState(filterValue) {
-      const visibleItems = Array.from(menuItems).filter(function (item) {
-        const category = item.getAttribute('data-category');
-        return filterValue === 'all' || filterValue === category;
-      });
+   function updateMenuEmptyState(filterValue) {
+     const visibleItems = Array.from(menuItems).filter(function (item) {
+       const category = item.getAttribute('data-category');
+       return filterValue === 'all' || filterValue === category;
+     });
 
-      if (emptyState) {
-        // When "All" is selected, never show the empty state if items exist in the DOM.
-        if (filterValue === 'all' && menuItems.length) {
-          emptyState.style.display = 'none';
-        } else {
-          emptyState.style.display = visibleItems.length ? 'none' : 'block';
-        }
-      }
-    }
+     if (emptyState) {
+       // When "All" is selected, never show the empty state if items exist in the DOM.
+       if (filterValue === 'all' && menuItems.length) {
+         emptyState.style.display = 'none';
+       } else {
+         emptyState.style.display = visibleItems.length ? 'none' : 'block';
+       }
+     }
+   }
 
-    menuTabs.forEach(function (tab) {
-      tab.addEventListener('click', function () {
-        menuTabs.forEach(t => t.classList.remove('active'));
-        this.classList.add('active');
+   // Initialize tab active state and attach handlers (always, not conditional on item count)
+   if (menuTabs.length) {
+     // Ensure "All" tab is active on page load (HTML may have it, but we enforce it)
+     const allTab = document.querySelector('#menu-tabs .nav-link[data-filter="all"]');
+     if (allTab) {
+       menuTabs.forEach(t => t.classList.remove('active'));
+       allTab.classList.add('active');
+     }
 
-        const filterValue = this.getAttribute('data-filter');
+     menuTabs.forEach(function (tab) {
+       tab.addEventListener('click', function () {
+         menuTabs.forEach(t => t.classList.remove('active'));
+         this.classList.add('active');
 
-        menuItems.forEach(function (item) {
-          const category = item.getAttribute('data-category');
-          const show = filterValue === 'all' || filterValue === category;
-          item.style.display = show ? 'block' : 'none';
-        });
+         const filterValue = this.getAttribute('data-filter');
 
-        updateMenuEmptyState(filterValue);
-      });
-    });
+         menuItems.forEach(function (item) {
+           const category = item.getAttribute('data-category');
+           const show = filterValue === 'all' || filterValue === category;
+           item.style.display = show ? 'block' : 'none';
+         });
 
-    updateMenuEmptyState('all');
-  }
+         updateMenuEmptyState(filterValue);
+       });
+     });
+   }
+
+   // Initial state: show all items and update empty state
+   updateMenuEmptyState('all');
 
   /* ==========================================================================
      3. GALLERY LIGHTBOX MODAL POPUP
@@ -653,6 +662,150 @@ document.addEventListener('DOMContentLoaded', function () {
   if (toggleRegPasswordBtn && toggleRegPasswordIcon) {
     toggleRegPasswordBtn.addEventListener('click', function () {
       togglePasswordVisibility(toggleRegPasswordBtn, toggleRegPasswordIcon, 'regPassword');
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+     Reset Password validation, strength meter, and visibility toggles
+     -------------------------------------------------------------------------- */
+  const resetForm = document.getElementById('resetForm');
+  const resetAlert = document.getElementById('resetAlert');
+  const newPasswordInput = document.getElementById('newPassword');
+  const confirmNewPasswordInput = document.getElementById('confirmNewPassword');
+  const resetPasswordStrengthBar = document.getElementById('resetPasswordStrength');
+
+  function updateResetPasswordStrengthMeter() {
+    if (!newPasswordInput || !resetPasswordStrengthBar) return;
+    const strength = getPasswordStrength(newPasswordInput.value);
+    resetPasswordStrengthBar.setAttribute('data-strength', strength || '');
+  }
+
+  function validateResetField(field) {
+    if (!field) return true;
+
+    const value = field.value.trim();
+    const fieldId = field.id;
+
+    if (fieldId === 'newPassword') {
+      if (!value) {
+        setFieldValidity(field, 'New password is required.');
+        return false;
+      }
+      if (value.length < 8) {
+        setFieldValidity(field, 'Password must be at least 8 characters long.');
+        return false;
+      }
+      setFieldValidity(field, '');
+      return true;
+    }
+
+    if (fieldId === 'confirmNewPassword') {
+      if (!value) {
+        setFieldValidity(field, 'Please confirm your new password.');
+        return false;
+      }
+      if (value !== newPasswordInput.value) {
+        setFieldValidity(field, 'Passwords do not match.');
+        return false;
+      }
+      setFieldValidity(field, '');
+      return true;
+    }
+
+    return true;
+  }
+
+  function validateResetForm() {
+    if (!resetForm) return true;
+
+    let isValid = true;
+    [newPasswordInput, confirmNewPasswordInput].forEach(function (field) {
+      if (!validateResetField(field)) {
+        isValid = false;
+      }
+    });
+
+    if (newPasswordInput && confirmNewPasswordInput && confirmNewPasswordInput.value && newPasswordInput.value !== confirmNewPasswordInput.value) {
+      setFieldValidity(confirmNewPasswordInput, 'Passwords do not match.');
+      isValid = false;
+    }
+
+    return isValid;
+  }
+
+  if (newPasswordInput) {
+    newPasswordInput.addEventListener('input', function () {
+      updateResetPasswordStrengthMeter();
+      if (confirmNewPasswordInput && confirmNewPasswordInput.value) {
+        validateResetField(confirmNewPasswordInput);
+      }
+      validateResetField(newPasswordInput);
+    });
+  }
+
+  if (confirmNewPasswordInput) {
+    confirmNewPasswordInput.addEventListener('input', function () {
+      validateResetField(confirmNewPasswordInput);
+    });
+  }
+
+  if (resetForm) {
+    resetForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      resetForm.classList.remove('was-validated');
+      resetForm.classList.add('was-validated');
+
+      if (!validateResetForm()) {
+        if (resetAlert) {
+          resetAlert.textContent = 'Please fix the errors below before submitting.';
+          resetAlert.classList.remove('d-none');
+        }
+
+        const firstInvalidField = resetForm.querySelector(':invalid, .is-invalid');
+        if (firstInvalidField) {
+          firstInvalidField.focus();
+        }
+        return;
+      }
+
+      if (resetAlert) {
+        resetAlert.classList.add('d-none');
+      }
+
+      resetForm.submit();
+    });
+
+    resetForm.querySelectorAll('input').forEach(function (input) {
+      input.addEventListener('input', function () {
+        if (!resetForm.classList.contains('was-validated')) return;
+        validateResetField(this);
+      });
+
+      input.addEventListener('blur', function () {
+        if (!resetForm.classList.contains('was-validated')) return;
+        validateResetField(this);
+      });
+    });
+  }
+
+  if (resetPasswordStrengthBar) {
+    resetPasswordStrengthBar.setAttribute('data-strength', '');
+  }
+
+  const toggleNewPasswordBtn = document.getElementById('toggleNewPasswordBtn');
+  const toggleNewPasswordIcon = document.getElementById('toggleNewPasswordIcon');
+  const toggleConfirmNewPasswordBtn = document.getElementById('toggleConfirmNewPasswordBtn');
+  const toggleConfirmNewPasswordIcon = document.getElementById('toggleConfirmNewPasswordIcon');
+
+  if (toggleNewPasswordBtn && toggleNewPasswordIcon) {
+    toggleNewPasswordBtn.addEventListener('click', function () {
+      togglePasswordVisibility(toggleNewPasswordBtn, toggleNewPasswordIcon, 'newPassword');
+    });
+  }
+
+  if (toggleConfirmNewPasswordBtn && toggleConfirmNewPasswordIcon) {
+    toggleConfirmNewPasswordBtn.addEventListener('click', function () {
+      togglePasswordVisibility(toggleConfirmNewPasswordBtn, toggleConfirmNewPasswordIcon, 'confirmNewPassword');
     });
   }
 

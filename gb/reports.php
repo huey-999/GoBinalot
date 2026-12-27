@@ -80,7 +80,7 @@ try {
 }
 
 function reportMoney($value) {
-    return '₱' . number_format((float) $value, 2);
+    return number_format((float) $value, 2);
 }
 
 // ---- Sales Report table ----
@@ -178,12 +178,11 @@ if (($_GET['export'] ?? '') === 'csv') {
     fputcsv($out, ['Sales Report']);
 
     // Column headers for sales data
-    fputcsv($out, ['Section', 'Date', 'Completed Orders', 'Order Count', 'Payment Total', 'Sales']);
+    fputcsv($out, ['Date', 'Completed Orders', 'Order Count', 'Payment Total', 'Sales']);
 
     // Sales data rows
     foreach ($salesRows as $r) {
         fputcsv($out, [
-            'Sales Report',
             date('Y-m-d', strtotime($r['report_date'])),
             (int) $r['completed_orders'],
             (int) $r['order_count'],
@@ -207,13 +206,12 @@ if (($_GET['export'] ?? '') === 'csv') {
     fputcsv($out, []);
 
     // Column headers for feedback data
-    fputcsv($out, ['Section', 'Date', 'Rating', 'Comment']);
+    fputcsv($out, ['Date', 'Rating', 'Comment']);
 
     // Feedback data rows
     foreach ($feedbackRows as $fr) {
         $overall = ((float) $fr['food_rating'] + (float) $fr['delivery_rating'] + (float) $fr['service_rating']) / 3.0;
         fputcsv($out, [
-            'Customer Feedback',
             date('Y-m-d', strtotime($fr['created_at'])),
             number_format($overall, 1),
             htmlspecialchars_decode($fr['comment'] ?? '', ENT_QUOTES)
