@@ -144,13 +144,14 @@ $pageTitle = $pageTitleMap[$currentPage] ?? 'GoBinalot';
   <!-- DataTables CSS -->
   <link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css">
 
-  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/style.css?v=2">
 </head>
 <body>
 
   <?php if (isset($_SESSION['toast'])): ?>
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 9999;">
-      <div class="toast align-items-center text-bg-<?= $_SESSION['toast']['type'] === 'success' ? 'success' : 'danger'; ?> border-0" role="alert" aria-live="assertive" aria-atomic="true">
+      <?php $toastType = $_SESSION['toast']['type']; $toastType = in_array($toastType, ['success', 'info', 'warning', 'danger'], true) ? $toastType : 'danger'; ?>
+      <div class="toast align-items-center text-bg-<?= htmlspecialchars($toastType) ?> border-0" role="alert" aria-live="assertive" aria-atomic="true">
         <div class="d-flex">
           <div class="toast-body">
             <?= htmlspecialchars($_SESSION['toast']['message']); ?>

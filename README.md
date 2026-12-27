@@ -63,6 +63,7 @@ The app is not yet production-ready (delivery management, reports, notifications
 - `password_resets` table (`user_id`, `token`, `expires_at`, `used_at`, `created_at`) with 1-hour token expiry and single-use revocation
 - Rate-limited reset requests (max 3 per hour) with anti-email-enumeration
 - Login page "Forgot Password?" link now points to `forgot_password.php`
+- Account verification flow: registration sets `users.is_active = 0` and sends a 6-digit code to the user's email; unverified users log in with a correct password then land on `verify_code.php` to enter the code. `verify_account.php` still resolves legacy token links. Auto-resend skips re-sending when an unexpired code already exists. `account_verifications` table (`id`, `user_id`, `token`, `code`, `expires_at`, `used_at`, `created_at`) tracks codes with 24-hour expiry.
 
 ## Recent additions (reports)
 

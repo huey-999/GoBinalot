@@ -5,6 +5,7 @@ include_once 'auth.php';
 
 if (isset($conn) && $conn instanceof PDO) {
     ensureDeliveryTables($conn);
+    ensureAccountVerificationTables($conn);
 }
 
 
@@ -101,7 +102,7 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'register') {
 
     try {
 
-            $query = "INSERT INTO users (first_name, last_name, email, password, role, created_at) VALUES (:first_name, :last_name, :email, :password, :role, NOW())";
+            $query = "INSERT INTO users (first_name, last_name, email, password, role, is_active, created_at) VALUES (:first_name, :last_name, :email, :password, :role, 0, NOW())";
             $statement = $conn->prepare($query);
             $data = [
                 ':first_name' => $firstName,
@@ -114,11 +115,25 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'register') {
             $result = $statement->execute($data);
 
         if ($result) {
+            // Generate account verification token and 6-digit code
+            $userId = (int) $conn->lastInsertId();
+            $verifyToken = bin2hex(random_bytes(32));
+            $verifyCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $verifyInsert = $conn->prepare("INSERT INTO account_verifications (user_id, token, code, expires_at, created_at) VALUES (:uid, :token, :code, DATE_ADD(NOW(), INTERVAL :hours HOUR), NOW())");
+            $verifyInsert->execute([
+                ':uid' => $userId,
+                ':token' => $verifyToken,
+                ':code' => $verifyCode,
+                ':hours' => ACCOUNT_VERIFY_EXPIRE_HOURS,
+            ]);
+            // Send verification email (best-effort; do not block registration)
+            $fullName = trim($firstName . ' ' . $lastName);
+            @sendVerificationEmail($email, $fullName, $verifyCode);
+            logActivity($conn, $userId, 'user_registered', 'user', $userId);
             $_SESSION['toast'] = [
                 'type' => 'success',
-                'message' => 'Registration successful! Please log in.'
+                'message' => 'Account created successfully! A verification code has been sent to your email.'
             ];
-            logActivity($conn, $conn->lastInsertId(), 'user_registered', 'user', $conn->lastInsertId());
             header("Location: ../login.php");
             exit;
         } else {
@@ -157,7 +172,25 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'login') {
         $result = $statement->fetch(PDO::FETCH_ASSOC);
 
         if ($result && password_verify($password, $result['password'])) {
-            
+            // Block login for unverified accounts
+            if ((int) $result['is_active'] !== 1) {
+                // Auto-resend verification email/code on login attempt for unverified account
+                $resendStatus = 'sent';
+                try {
+                    $resendStatus = autoResendVerificationForUser($conn, (int) $result['id']);
+                } catch (\Throwable $e) {
+                    // Ignore resend failures; the account is unverified either way.
+                }
+                if ($resendStatus === 'already_sent') {
+                    setToast('info', 'A verification code has already been sent to your email. Please check your inbox and use it to verify your account.');
+                } elseif ($resendStatus === 'rate_limited') {
+                    setToast('danger', 'Too many resend attempts. Please wait before requesting a new code.');
+                }
+                $_SESSION['pending_verification_user_id'] = (int) $result['id'];
+                header("Location: ../verify_code.php");
+                exit;
+            }
+
             $_SESSION['user_data'] = [
                 'id' => $result['id'],
                 'first_name' => $result['first_name'],
@@ -258,8 +291,8 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'reset_password') {
         exit;
     }
 
-    if (strlen($newPassword) < 6) {
-        setToast('danger', 'Password must be at least 6 characters long.');
+    if (strlen($newPassword) < 8) {
+        setToast('danger', 'Password must be at least 8 characters long.');
         header('Location: ../reset_password.php?token=' . urlencode($token));
         exit;
     }
@@ -312,6 +345,128 @@ if (isset($_POST['form_type']) && $_POST['form_type'] === 'reset_password') {
         }
         setToast('danger', 'Unable to reset password right now.');
         header('Location: ../login.php');
+        exit;
+    }
+}
+
+// Verify Code - apply 6-digit code to activate account
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'verify_code') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    requireCsrf($isAjax, '../verify_code.php');
+
+    $userId = $_SESSION['pending_verification_user_id'] ?? null;
+    if (!$userId) {
+        setToast('danger', 'Session expired. Please log in again.');
+        header('Location: ../login.php');
+        exit;
+    }
+
+    $code = trim($_POST['verify_code'] ?? '');
+    if (!preg_match('/^\d{6}$/', $code)) {
+        setToast('danger', 'Please enter a valid 6-digit code.');
+        header('Location: ../verify_code.php');
+        exit;
+    }
+
+    try {
+        $stmt = $conn->prepare("SELECT id, token, expires_at FROM account_verifications WHERE user_id = :uid AND code = :code AND used_at IS NULL AND expires_at > NOW() LIMIT 1");
+        $stmt->execute([':uid' => $userId, ':code' => $code]);
+        $verify = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$verify) {
+            setToast('danger', 'Invalid or expired verification code. Please try again.');
+            header('Location: ../verify_code.php');
+            exit;
+        }
+
+        $conn->beginTransaction();
+
+        // Activate account
+        $conn->prepare("UPDATE users SET is_active = 1 WHERE id = :id")
+            ->execute([':id' => $userId]);
+
+        // Mark this token as used
+        $conn->prepare("UPDATE account_verifications SET used_at = NOW() WHERE id = :id")
+            ->execute([':id' => $verify['id']]);
+
+        // Revoke all other unused tokens for this user
+        $conn->prepare("UPDATE account_verifications SET used_at = NOW() WHERE user_id = :uid AND used_at IS NULL AND id != :id")
+            ->execute([':uid' => $userId, ':id' => $verify['id']]);
+
+        $conn->commit();
+
+        unset($_SESSION['pending_verification_user_id']);
+
+        logActivity($conn, $userId, 'account_verified_code', 'user', $userId);
+
+        setToast('success', 'Your account has been verified! You can now log in.');
+        header('Location: ../login.php');
+        exit;
+    } catch (\PDOException $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        setToast('danger', 'Unable to verify code right now.');
+        header('Location: ../verify_code.php');
+        exit;
+    }
+}
+
+// Resend Code - send a new 6-digit code to the user's email
+if (isset($_POST['form_type']) && $_POST['form_type'] === 'resend_code') {
+    $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+    requireCsrf($isAjax, '../verify_code.php');
+
+    $userId = $_SESSION['pending_verification_user_id'] ?? null;
+    if (!$userId) {
+        setToast('danger', 'Session expired. Please log in again.');
+        header('Location: ../login.php');
+        exit;
+    }
+
+    try {
+        // Rate limit: max 3 requests per hour
+        $rateStmt = $conn->prepare("SELECT COUNT(*) FROM account_verifications WHERE user_id = :uid AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+        $rateStmt->execute([':uid' => $userId]);
+        $recentCount = (int) $rateStmt->fetchColumn();
+
+        if ($recentCount >= 3) {
+            setToast('danger', 'Too many resend attempts. Please wait before trying again.');
+            header('Location: ../verify_code.php');
+            exit;
+        }
+
+        // Invalidate existing unused tokens
+        $conn->prepare("UPDATE account_verifications SET used_at = NOW() WHERE user_id = :uid AND used_at IS NULL")
+            ->execute([':uid' => $userId]);
+
+        $token = bin2hex(random_bytes(32));
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $insertStmt = $conn->prepare("INSERT INTO account_verifications (user_id, token, code, expires_at, created_at) VALUES (:uid, :token, :code, DATE_ADD(NOW(), INTERVAL :hours HOUR), NOW())");
+        $insertStmt->execute([
+            ':uid' => $userId,
+            ':token' => $token,
+            ':code' => $code,
+            ':hours' => ACCOUNT_VERIFY_EXPIRE_HOURS,
+        ]);
+
+        // Fetch user for full name and email
+        $userStmt = $conn->prepare("SELECT first_name, last_name, email FROM users WHERE id = :uid");
+        $userStmt->execute([':uid' => $userId]);
+        $user = $userStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($user) {
+            $fullName = trim($user['first_name'] . ' ' . $user['last_name']);
+            @sendVerificationEmail($user['email'], $fullName, $code);
+        }
+        logActivity($conn, $userId, 'account_resend_code', 'user', $userId);
+
+        setToast('success', 'A new verification code has been sent to your email.');
+        header('Location: ../verify_code.php');
+        exit;
+    } catch (\PDOException $e) {
+        setToast('danger', 'Unable to resend verification code right now.');
+        header('Location: ../verify_code.php');
         exit;
     }
 }

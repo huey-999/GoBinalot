@@ -798,7 +798,8 @@
       margin-bottom: 1.3rem;
     }
 
-    .register-card .password-strength-bar {
+    .register-card .password-strength-bar,
+    .login-card .password-strength-bar {
       height: 5px;
       width: 100%;
       margin-top: 0.6rem;
@@ -808,7 +809,8 @@
       position: relative;
     }
 
-    .register-card .password-strength-bar::before {
+    .register-card .password-strength-bar::before,
+    .login-card .password-strength-bar::before {
       content: "";
       display: block;
       width: 0%;
@@ -818,17 +820,20 @@
       transition: width 0.25s ease, background-color 0.25s ease;
     }
 
-    .register-card .password-strength-bar[data-strength="weak"]::before {
+    .register-card .password-strength-bar[data-strength="weak"]::before,
+    .login-card .password-strength-bar[data-strength="weak"]::before {
       width: 33%;
       background: #dc3545;
     }
 
-    .register-card .password-strength-bar[data-strength="medium"]::before {
+    .register-card .password-strength-bar[data-strength="medium"]::before,
+    .login-card .password-strength-bar[data-strength="medium"]::before {
       width: 66%;
       background: #ffc107;
     }
 
-    .register-card .password-strength-bar[data-strength="strong"]::before {
+    .register-card .password-strength-bar[data-strength="strong"]::before,
+    .login-card .password-strength-bar[data-strength="strong"]::before {
       width: 100%;
       background: #198754;
     }
@@ -876,6 +881,73 @@
       .register-card .row.g-3 {
         --bs-gutter-y: 1rem;
       }
+    }
+
+    /* Compact variant for verify_code.php (does not affect login/forgot/reset pages) */
+    .login-card-compact {
+      width: min(100%, 470px);
+    }
+
+    .login-card-compact .text-center {
+      margin-top: 1.4rem !important;
+      margin-bottom: 0.8rem !important;
+    }
+
+    .login-card-compact h2 {
+      font-size: clamp(1.5rem, 2vw, 1.8rem);
+      margin-bottom: 0.2rem;
+    }
+
+    .login-card-compact p {
+      font-size: 0.95rem;
+    }
+
+    .login-card-compact form {
+      max-width: 420px;
+    }
+
+    .login-card-compact .form-label {
+      font-size: 1rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .login-card-compact .mb-3 {
+      margin-bottom: 0.85rem !important;
+    }
+
+    .login-card-compact .btn-primary-custom,
+    .login-card-compact .btn-outline-secondary {
+      min-height: 48px;
+      font-size: 0.98rem;
+      padding: 0.62rem 1rem;
+    }
+
+    .login-card-compact .btn-primary-custom {
+      width: 100%;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      letter-spacing: 0.04em;
+    }
+
+    .login-card-compact .divider-text {
+      margin: 1.1rem 0 0.75rem;
+      font-size: 0.7rem;
+    }
+
+    .login-card-compact .alert {
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+
+    .login-card-compact .text-center.mt-4 {
+      margin-top: 1rem !important;
+    }
+
+    .login-card-compact .small.text-muted {
+      font-size: 0.92rem;
     }
 
     /* ==========================================================================

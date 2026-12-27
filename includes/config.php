@@ -7,13 +7,15 @@ $database = "gobinalot";
 
 // SMTP configuration for password reset emails
 if (!defined('SMTP_HOST')) {
-    define('SMTP_HOST', '');
+    define('SMTP_HOST', 'smtp.gmail.com');
     define('SMTP_PORT', 587);
-    define('SMTP_USERNAME', '');
-    define('SMTP_PASSWORD', '');
+    define('SMTP_USERNAME', 'gobinalotdev@gmail.com');
+    define('SMTP_PASSWORD', 'qiyudjtvwgghmydh');
     define('SMTP_ENCRYPTION', 'tls');
-    define('MAIL_FROM_EMAIL', '');
+    define('MAIL_FROM_EMAIL', 'gobinalotdev@gmail.com');
     define('MAIL_FROM_NAME', 'Binalot sa Bukid');
+    define('DEBUG_SMTP', false);
+    define('ACCOUNT_VERIFY_EXPIRE_HOURS', 24);
 }
 
 try {
